@@ -86,6 +86,7 @@ The installer is built for a server that already hosts other sites. It adds only
 - a `vinc-sales` system user and `/opt/vinc-sales`, with the code, the data and the app's own copy of Node.js 22, so other sites' Node versions are never touched;
 - one systemd service, listening on 127.0.0.1 on the first free port from 3100;
 - one site for the domain in whichever web server is running: nginx, Caddy or Apache. The site is checked before the server reloads and removed again if the check fails. HTTPS comes from certbot (nginx, Apache) or from Caddy itself;
+- if your sites are served by Caddy in a Docker container, the site goes into the Caddyfile that container reads (checked by that Caddy before it reloads, and put back if rejected), and the app listens on the Docker bridge address so the container can reach it. A backup of the Caddyfile is kept in `/opt/vinc-sales/Caddyfile.before-vinc-sales`;
 - a nightly database backup.
 
 If a hosting panel (cPanel, Plesk, CloudPanel, HestiaCP, aaPanel and others) is found, the installer does not touch the web server. It tells you which address to proxy to from the panel instead.

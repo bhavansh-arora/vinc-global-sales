@@ -49,15 +49,20 @@ function askHidden(question) {
     stdin.resume();
     stdin.setEncoding('utf8');
     let value = '';
-    const onData = (ch) => {
-      if (ch === '\r' || ch === '\n' || ch === '\u0004') {
-        stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); stdout.write('\n'); resolve(value);
-      } else if (ch === '\u0003') {
-        stdout.write('\n'); process.exit(130);
-      } else if (ch === '\u007f' || ch === '\b') {
-        value = value.slice(0, -1);
-      } else {
-        value += ch;
+    // A paste (or fast typing) arrives as one chunk that can include the Enter, so go through
+    // it character by character.
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+          stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); stdout.write('\n'); resolve(value);
+          return;
+        } else if (ch === '\u0003') {
+          stdout.write('\n'); process.exit(130);
+        } else if (ch === '\u007f' || ch === '\b') {
+          value = value.slice(0, -1);
+        } else if (ch >= ' ') {
+          value += ch;
+        }
       }
     };
     stdin.on('data', onData);
@@ -73,9 +78,15 @@ async function main() {
   }
   let password = process.env.ADMIN_PASSWORD;
   if (!password) {
-    password = await askHidden('Password (at least 10 characters): ');
-    const again = await askHidden('Repeat the password: ');
-    if (password !== again) { console.error('The passwords do not match.'); process.exit(1); }
+    for (let tries = 1; ; tries++) {
+      password = await askHidden('Password (at least 10 characters): ');
+      if (password.length < 10) {
+        console.error(`That was ${password.length} characters. Use at least 10.`);
+      } else if (password !== await askHidden('Repeat the password: ')) {
+        console.error('The two passwords were different.');
+      } else break;
+      if (tries === 3) process.exit(1);
+    }
   }
   try {
     const existed = !!db.prepare('SELECT 1 FROM users WHERE email = ?').get(String(email).toLowerCase());

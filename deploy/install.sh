@@ -6,7 +6,7 @@
 # Run it from an unpacked copy of the project (deploy/push.sh does that for you). It only adds
 # its own things and leaves other sites alone:
 #   - a system user "vinc-sales" and the folder /opt/vinc-sales (code, data, its own Node.js)
-#   - one systemd service, vinc-sales, listening on 127.0.0.1 only, on a free port
+#   - one systemd service, vinc-sales, listening on 127.0.0.1 only (or on the Docker bridge when Caddy runs in Docker), on a free port
 #   - one site for the domain in nginx, Caddy or Apache, checked before reloading and removed
 #     again if the check fails, plus an HTTPS certificate through certbot where it is installed
 #   - a nightly database backup in /etc/cron.d/vinc-sales
@@ -149,7 +149,9 @@ cat > "$UNIT" <<EOF
 $MARK
 [Unit]
 Description=VINC Sales Partner Portal ($DOMAIN)
-After=network.target
+# After Docker, in case the app listens on the Docker bridge for a Caddy container.
+After=network-online.target docker.service
+Wants=network-online.target
 
 [Service]
 Type=simple
@@ -188,7 +190,7 @@ mv "$STAGE" "$APP_DIR/app"
 systemctl enable --quiet "$SERVICE"
 systemctl restart "$SERVICE"
 if healthy; then
-  info "Running on 127.0.0.1:$PORT"
+  info "Running on $APP_HOST:$PORT"
 else
   journalctl -u "$SERVICE" -n 30 --no-pager || true
   if [ -d "$APP_DIR/app.old" ]; then
@@ -222,7 +224,12 @@ elif systemctl is-active --quiet caddy; then WEB="caddy"
 elif systemctl is-active --quiet apache2; then WEB="apache2"
 elif systemctl is-active --quiet httpd; then WEB="httpd"
 fi
-info "Web server: $WEB"
+CADDY_CT=""
+if [ "$WEB" = none ] && command -v docker >/dev/null && docker ps >/dev/null 2>&1; then
+  CADDY_CT="$(docker ps --format '{{.Names}} {{.Image}} {{.Ports}}' | awk '$2 ~ /caddy/ && /:(80|443)->/ {print $1; exit}')"
+  [ -n "$CADDY_CT" ] && WEB="docker-caddy"
+fi
+info "Web server: $WEB${CADDY_CT:+ (container $CADDY_CT)}"
 
 dns_ok() { getent ahosts "$DOMAIN" >/dev/null 2>&1; }
 CERT_DONE=0
@@ -331,6 +338,101 @@ EOF
       fi
     fi
     ;;
+  docker-caddy)
+    # Inside a container 127.0.0.1 is the container itself, so the app listens on the Docker
+    # bridge address instead (reachable from this server and its containers, not from outside)
+    # and the site goes into the Caddyfile the container reads.
+    BRIDGE_IP="$(ip -4 -o addr show dev docker0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)"
+    [ -n "$BRIDGE_IP" ] || BRIDGE_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' "$CADDY_CT" | awk '{print $1}')"
+    # The config file inside the container: --config from its command, else the image's default.
+    CCF="$(docker inspect -f '{{range .Config.Entrypoint}}{{.}} {{end}}{{range .Config.Cmd}}{{.}} {{end}}' "$CADDY_CT" \
+      | awk '{for (i = 1; i <= NF; i++) { if ($i == "--config") { print $(i+1); exit } if ($i ~ /^--config=/) { sub(/^--config=/, "", $i); print $i; exit } } }')"
+    CCF="${CCF:-/etc/caddy/Caddyfile}"
+    # The same file on this server, found through the container's mounts.
+    HCF=""
+    while IFS='|' read -r src dst; do
+      [ -n "$dst" ] || continue
+      if [ "$dst" = "$CCF" ]; then HCF="$src"; break; fi
+      if [ "${CCF#"$dst"/}" != "$CCF" ]; then HCF="$src/${CCF#"$dst"/}"; fi
+    done < <(docker inspect -f '{{range .Mounts}}{{.Source}}|{{.Destination}}{{"\n"}}{{end}}' "$CADDY_CT")
+
+    if [ -z "$BRIDGE_IP" ] || [ -z "$HCF" ] || [ ! -f "$HCF" ] || [[ "$CCF" == *.json ]]; then
+      warn "Could not find the Caddyfile that $CADDY_CT uses on this server, so the site was not added."
+      warn "Set HOST in $ENV_FILE to the Docker bridge address (ip addr show docker0), restart with"
+      warn "systemctl restart $SERVICE, and add a site for $DOMAIN with: reverse_proxy <that address>:$PORT"
+    else
+      info "Caddyfile: $HCF (in the container: $CCF)"
+      if [ "$APP_HOST" != "$BRIDGE_IP" ]; then
+        OLD_HOST="$APP_HOST"
+        sed -i "s/^HOST=.*/HOST=$BRIDGE_IP/" "$ENV_FILE"
+        APP_HOST="$BRIDGE_IP"; CHECK_HOST="$BRIDGE_IP"
+        systemctl restart "$SERVICE"
+        if ! healthy; then
+          sed -i "s/^HOST=.*/HOST=$OLD_HOST/" "$ENV_FILE"; systemctl restart "$SERVICE"
+          die "The app did not start on $BRIDGE_IP:$PORT, so it was put back on $OLD_HOST:$PORT."
+        fi
+        info "The app now listens on $BRIDGE_IP:$PORT, where Caddy's container can reach it."
+      fi
+      if docker exec "$CADDY_CT" sh -c 'command -v wget' >/dev/null 2>&1; then
+        if docker exec "$CADDY_CT" wget -q -O /dev/null -T 5 "http://$BRIDGE_IP:$PORT/healthz" >/dev/null 2>&1; then
+          info "Checked: Caddy's container reaches the app."
+        else
+          warn "Caddy's container cannot reach $BRIDGE_IP:$PORT; a firewall is probably blocking it."
+          if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+            warn "  ufw is on. Allow Docker to reach the app with:"
+            warn "  ufw allow from 172.16.0.0/12 to $BRIDGE_IP port $PORT proto tcp"
+          fi
+        fi
+      fi
+
+      # Edit with cat > and >> rather than sed -i or mv: a Caddyfile bind-mounted into the
+      # container must stay the same file, or the container keeps seeing the old one.
+      BK="$APP_DIR/Caddyfile.before-vinc-sales"
+      cp "$HCF" "$BK"
+      CHANGED=1
+      if grep -Eq "(^|[[:space:],])$DOMAIN([[:space:],{]|$)" "$HCF"; then
+        if grep -qF "$MARK" "$HCF"; then
+          sed -E "/^${DOMAIN//./\\.} \\{/,/^\\}/ s#reverse_proxy [^ ]+:[0-9]+#reverse_proxy $BRIDGE_IP:$PORT#" "$BK" > "$BK.new"
+          if cmp -s "$BK" "$BK.new"; then CHANGED=0; else cat "$BK.new" > "$HCF"; fi
+          rm -f "$BK.new"
+        else
+          CHANGED=0
+          warn "$HCF already has a site for $DOMAIN that this installer did not write. Point it at $BRIDGE_IP:$PORT."
+        fi
+      else
+        cat >> "$HCF" <<EOF
+
+$MARK
+$DOMAIN {
+	encode zstd gzip
+	request_body {
+		max_size 210MB
+	}
+	reverse_proxy $BRIDGE_IP:$PORT
+}
+EOF
+      fi
+      if [ "$CHANGED" = 1 ]; then
+        if ! OUT="$(docker exec "$CADDY_CT" caddy validate --config "$CCF" --adapter caddyfile 2>&1)"; then
+          cat "$BK" > "$HCF"
+          printf '%s\n' "$OUT" | tail -n 6 >&2
+          die "Caddy rejected the new site, so $HCF was put back as it was. Nothing was reloaded."
+        fi
+        if ! OUT="$(docker exec "$CADDY_CT" caddy reload --config "$CCF" --adapter caddyfile 2>&1)"; then
+          cat "$BK" > "$HCF"
+          printf '%s\n' "$OUT" | tail -n 6 >&2
+          die "Caddy could not reload, so $HCF was put back as it was. Your other sites are unchanged."
+        fi
+        info "Added $DOMAIN to $HCF and reloaded Caddy. Your other sites keep running as before."
+      else
+        info "Site already in $HCF."
+      fi
+      CERT_DONE=1
+      if ! dns_ok; then
+        warn "$DOMAIN does not resolve yet. Add the DNS A record; Caddy gets the HTTPS certificate as soon as it does."
+      fi
+    fi
+    ;;
   apache2|httpd)
     if [ "$WEB" = apache2 ]; then CONF="/etc/apache2/sites-available/$DOMAIN.conf"; else CONF="/etc/httpd/conf.d/$DOMAIN.conf"; fi
     if [ -f "$CONF" ] && ! grep -qF "$MARK" "$CONF"; then
@@ -417,7 +519,7 @@ rm -rf "$APP_DIR/app.old" "$APP_DIR/app.failed"
 SCHEME="http"; [ "$CERT_DONE" = 1 ] && SCHEME="https"
 say "Done"
 info "Site:      $SCHEME://$DOMAIN"
-info "App:       127.0.0.1:$PORT (service $SERVICE; logs: journalctl -u $SERVICE -f)"
+info "App:       $APP_HOST:$PORT (service $SERVICE; logs: journalctl -u $SERVICE -f)"
 info "Data:      $APP_DIR/data (back it up off this server with the key below)"
 info "Settings:  $ENV_FILE"
 if [ "${NEW_KEY:-0}" = 1 ]; then
