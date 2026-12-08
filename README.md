@@ -100,9 +100,17 @@ If a hosting panel (cPanel, Plesk, CloudPanel, HestiaCP, aaPanel and others) is 
 
 This copies the project over SSH and runs `deploy/install.sh` with sudo. On the first run it asks for the first admin's email, name and password. The email after `--email` is for Let's Encrypt certificate expiry notices.
 
+Or, if you're already logged in to the VPS as root, run the installer there from a clone of this branch:
+
+```bash
+bash deploy/install.sh --email you@vinc-global.com
+```
+
+To update that way, run `git pull` in the clone and the same command again.
+
 **3. Save the encryption key.** The first run creates `/opt/vinc-sales/.env` with a new `DATA_KEY`. Copy that key into your password manager.
 
-**Updating.** Run the same `push.sh` command again. Data and settings are kept, and if the new version does not start, the previous one is put back automatically.
+**Updating.** Run the same `push.sh` (or `install.sh`) command again. Data and settings are kept, and if the new version does not start, the previous one is put back automatically.
 
 **Useful commands on the server:**
 - Logs: `journalctl -u vinc-sales -f`
