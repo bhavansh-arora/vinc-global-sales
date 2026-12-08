@@ -1,0 +1,14 @@
+<%- include('../partials/head', { title, publicPage: true }) %>
+<body>
+<div class="error-page">
+  <%- include('../partials/brand') %>
+  <div class="card error-card">
+    <p class="label">Error <%= code %></p>
+    <h1><%= title %></h1>
+    <p class="lead"><%= message %></p>
+    <div class="btn-row"><a class="btn btn-primary" href="<%= typeof user !== 'undefined' && user ? (user.role === 'admin' ? '/admin' : '/app') : '/' %>">Go home</a><a class="btn btn-ghost" href="/" data-back>Go back</a></div>
+  </div>
+</div>
+<%- include('../partials/scripts') %>
+</body>
+</html>

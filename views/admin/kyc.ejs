@@ -1,0 +1,11 @@
+<%- include('../partials/app-start', { title, subtitle: 'Verify partners’ PAN, bank and ID before their first payout' }) %>
+<% if (!rows.length) { %><div class="card empty">No KYC submissions yet.</div><% } else { %>
+<div class="table-wrap"><table class="t">
+  <thead><tr><th>Partner</th><th>PAN</th><th>Bank</th><th>ID</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
+  <tbody><% rows.forEach(function (k) { %><tr>
+    <td><b><%= k.name %></b><div class="muted small mono"><%= k.vinc_id %></div></td><td class="mono small"><%= k.pan_mask %></td>
+    <td class="small"><%= k.account_name %><div class="muted">••<%= k.account_last4 %> · <%= k.ifsc %></div></td><td class="small"><%= k.id_type %></td>
+    <td class="small"><%= U.fmtDate(k.submitted_at) %></td><td><%- statusChip(k.status, { submitted: 'To verify', verified: 'Verified', rejected: 'Returned' }) %></td>
+    <td><a class="btn btn-<%= k.status === 'submitted' ? 'primary' : 'soft' %> btn-xs" href="/admin/kyc/<%= k.user_id %>"><%= k.status === 'submitted' ? 'Review' : 'Open' %></a></td></tr><% }) %></tbody>
+</table></div><% } %>
+<%- include('../partials/app-end') %>

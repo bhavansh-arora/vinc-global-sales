@@ -1,0 +1,63 @@
+<%- include('../partials/app-start', { title, subtitle: `${m.category || 'Module'} · ${m.minutes} min read` }) %>
+<div class="two-col wide-left">
+  <div class="stack">
+    <article class="card doc-card">
+      <% if (m.summary) { %><p class="lead"><%= m.summary %></p><% } %>
+      <% if (m.kind === 'article') { %>
+        <div class="prose"><%- md(m.body) %></div>
+      <% } else if (m.kind === 'pdf') { %>
+        <div class="pdf-frame"><iframe src="/files/vault/<%= m.id %>" title="<%= m.title %>" loading="lazy"></iframe></div>
+        <p class="small"><a href="/files/vault/<%= m.id %>" target="_blank" rel="noopener"><%- icon('eye') %> Open the document in a new tab</a></p>
+      <% } else if (m.kind === 'video' && m.file) { %>
+        <video class="video" controls preload="metadata" src="/files/vault/<%= m.id %>"></video>
+      <% } else if (embed) { %>
+        <div class="video-frame"><iframe src="<%= embed %>" title="<%= m.title %>" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
+      <% } else if (m.url) { %>
+        <p><a class="btn btn-primary" href="<%= m.url %>" target="_blank" rel="noopener"><%- icon('link') %>Open the resource</a></p>
+      <% } else if (m.file) { %>
+        <p><a class="btn btn-primary" href="/files/vault/<%= m.id %>"><%- icon('download') %>Download <%= m.file_name || 'the file' %></a></p>
+      <% } %>
+      <% if (m.body && m.kind !== 'article') { %><div class="prose"><%- md(m.body) %></div><% } %>
+    </article>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h3>Your progress</h3>
+      <ol class="checklist">
+        <li class="<%= prog.opened_at ? 'done' : '' %>"><span class="ck"><%- prog.opened_at ? icon('check') : '1' %></span><div><b>Open it</b></div></li>
+        <li class="<%= prog.read_at ? 'done' : '' %>"><span class="ck"><%- prog.read_at ? icon('check') : '2' %></span><div><b>Mark as read</b></div></li>
+        <% if (questions.length) { %><li class="<%= prog.passed_at ? 'done' : '' %>"><span class="ck"><%- prog.passed_at ? icon('check') : '3' %></span><div><b>Pass the quiz</b><% if (prog.best_score != null) { %><p class="muted small">Best score <%= prog.best_score %>% · <%= prog.attempts %> attempt<%= prog.attempts === 1 ? '' : 's' %></p><% } %></div></li><% } %>
+      </ol>
+      <% if (!prog.read_at) { %>
+      <form method="post" action="/app/training/<%= m.id %>/read"><%- csrfField() %><button class="btn btn-primary" type="submit"<%= !prog.opened_at && ['pdf','file'].includes(m.kind) ? ' data-needs-open' : '' %>><%- icon('check') %>I've read this</button></form>
+      <% } else if (prog.passed_at) { %>
+        <p class="notice ok"><%- icon('check') %><span>Module complete.</span></p>
+        <% if (next) { %><a class="btn btn-primary" href="/app/training/<%= next.id %>">Next: <%= next.title %> <%- icon('arrow', 'arrow') %></a><% } else { %><a class="btn btn-soft" href="/app/training">Back to training</a><% } %>
+      <% } %>
+    </div>
+    <% if (questions.length && prog.read_at) { %>
+    <div class="card" id="quiz">
+      <h3>Quiz</h3>
+      <% if (result) { %>
+        <div class="notice <%= result.passed ? 'ok' : 'bad' %>"><%- icon(result.passed ? 'check' : 'x') %><span><b><%= result.score %>%</b> · <%= result.correct %> of <%= result.total %> right. <%= result.passed ? 'Passed!' : `You need ${settings.pass_mark}%. Re-read the module and try again.` %></span></div>
+      <% } %>
+      <% if (!prog.passed_at || result) { %>
+      <form method="post" action="/app/training/<%= m.id %>/quiz" class="quiz">
+        <%- csrfField() %>
+        <% questions.forEach(function (q, i) { const a = result ? result.answers[q.id] : undefined; const wrong = result && a !== q.answer; %>
+        <fieldset class="q<%= result ? (wrong ? ' wrong' : ' right') : '' %>">
+          <legend><%= i + 1 %>. <%= q.prompt %></legend>
+          <% q.options.forEach(function (o, j) { %>
+          <label class="opt"><input type="radio" name="q<%= q.id %>" value="<%= j %>"<%= a === j ? ' checked' : '' %> required><span><%= o %></span><% if (result && result.passed && j === q.answer) { %><%- icon('check', 'opt-ok') %><% } %></label>
+          <% }) %>
+          <% if (wrong) { %><p class="small q-hint">Not quite. Check this part of the module again.</p><% } %>
+        </fieldset>
+        <% }) %>
+        <% if (!result || !result.passed) { %><button class="btn btn-amber" type="submit"><%= result ? 'Try again' : 'Submit answers' %></button><% } %>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

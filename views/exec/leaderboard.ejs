@@ -1,0 +1,40 @@
+<%- include('../partials/app-start', { title, subtitle: U.monthLabel(per) }) %>
+<% const months = [U.period(), U.prevPeriod(U.period()), U.prevPeriod(U.prevPeriod(U.period()))]; %>
+<div class="filters">
+  <nav class="tabs" aria-label="Month"><% months.forEach(function (m) { %><a href="/app/leaderboard?month=<%= m %>"<%= m === per ? ' aria-current="page"' : '' %>><%= U.monthLabel(m) %></a><% }) %></nav>
+</div>
+<div class="two-col wide-left">
+  <div class="stack">
+    <% if (board.length >= 3 && board[0].points > 0) { %>
+    <div class="podium">
+      <% [1, 0, 2].forEach(function (i) { const r = board[i]; %>
+      <div class="pod p<%= i + 1 %><%= r.id === user.id ? ' me' : '' %>"><span class="avatar"><%= U.initials(r.name) %></span><b><%= r.id === user.id ? 'You' : U.shortName(r.name) %></b><span class="muted small"><%= r.districts || '' %></span><span class="pod-pts"><%= U.num(r.points) %> pts</span><span class="pod-step"><%= i + 1 %></span></div>
+      <% }) %>
+    </div>
+    <% } %>
+    <div class="table-wrap"><table class="t board-table">
+      <thead><tr><th>#</th><th>Partner</th><th>Level</th><th class="num">Visits</th><th class="num">Deals</th><th class="num">Points</th></tr></thead>
+      <tbody>
+      <% if (!board.length) { %><tr><td colspan="6" class="empty">No active partners yet.</td></tr><% } %>
+      <% board.forEach(function (r) { %>
+        <tr class="<%= r.id === user.id ? 'me' : '' %>"><td class="num"><b><%= r.rank %></b></td><td><b><%= r.id === user.id ? 'You' : U.shortName(r.name) %></b><div class="muted small"><%= r.districts || '' %></div></td>
+          <td><span class="chip"><%= r.level.name %></span></td><td class="num"><%= r.visits %></td><td class="num"><%= r.deals %></td><td class="num"><b><%= U.num(r.points) %></b></td></tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h3>Your month</h3>
+      <% if (mine) { %><p class="big-num">#<%= mine.rank %></p><p class="muted small">of <%= board.length %> partners · <%= U.num(mine.points) %> points</p><% } else { %><p class="muted">You'll appear here once your account is active.</p><% } %>
+    </div>
+    <div class="card">
+      <h3>Levels</h3>
+      <ol class="ladder">
+        <% levels.forEach(function (l, i) { %><li class="<%= me.level.level.name === l.name ? 'current' : '' %>"><span class="lv-dot"></span><b><%= l.name %></b><span class="mono small"><%= U.num(l.min) %>+</span><span class="chip<%= l.mult > 1 ? ' teal' : '' %>">×<%= l.mult %></span></li><% }) %>
+      </ol>
+      <p class="muted small">Levels go by lifetime points and never go down. The multiplier applies to deal points.</p>
+    </div>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

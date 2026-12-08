@@ -1,0 +1,26 @@
+<%- include('../partials/app-start', { title, subtitle: 'Exit requests and completed exits' }) %>
+<% if (!rows.length) { %><div class="card empty">No exits yet.</div><% } %>
+<div class="grid grid-2">
+<% rows.forEach(function (e) { %>
+  <article class="card">
+    <div class="card-head"><div><h3><a href="/admin/partners/<%= e.user_id %>"><%= e.name %></a></h3><p class="muted small mono"><%= e.vinc_id %> · <%= e.districts || 'no district' %></p></div><%- statusChip(e.status, { requested: 'Requested', cleared: 'Cleared', withdrawn: 'Withdrawn' }) %></div>
+    <dl class="kv small">
+      <dt>Reason</dt><dd><%= e.reason_type %><%= e.initiated_by === 'admin' ? ' (by VINC)' : '' %></dd>
+      <% if (e.reason) { %><dt>Note</dt><dd><%= e.reason %></dd><% } %>
+      <dt>Last day</dt><dd><%= U.fmtDate(e.last_day) %></dd>
+      <% if (e.declared_at) { %><dt>Declaration</dt><dd>Signed as “<%= e.declaration_name %>” on <%= U.fmtDateTime(e.declared_at) %></dd><% } %>
+      <% if (e.status === 'requested') { %><dt>Open schools</dt><dd><%= e.open_schools %></dd><dt>Points to settle</dt><dd><b><%= U.num(balances[e.user_id]) %></b></dd><% } %>
+      <% if (e.cleared_at) { %><dt>Cleared</dt><dd><%= U.fmtDate(e.cleared_at) %><%= e.admin_note ? ` · ${e.admin_note}` : '' %></dd><% } %>
+    </dl>
+    <% if (e.handover) { %><details><summary class="small"><b>Handover notes</b></summary><pre class="handover"><%= e.handover %></pre></details><% } %>
+    <% if (e.status === 'requested') { %>
+    <form method="post" action="/admin/exits/<%= e.id %>/clear" class="form-row" style="margin-top:12px">
+      <%- csrfField() %>
+      <label class="field"><span>Note <span class="hint">optional</span></span><input class="input" name="note" placeholder="Handover checked"></label>
+      <div class="field"><span>&nbsp;</span><button class="btn btn-primary" type="submit" data-confirm="Clear this exit? Districts are freed and a final settlement is created.">Clear exit &amp; settle</button></div>
+    </form>
+    <% } %>
+  </article>
+<% }) %>
+</div>
+<%- include('../partials/app-end') %>

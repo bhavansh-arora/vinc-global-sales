@@ -1,0 +1,54 @@
+<%- include('../partials/app-start', { title, subtitle: 'What partners earn for each activity and each sale' }) %>
+<div class="two-col">
+  <form class="card" method="post" action="/admin/points/visit-types">
+    <%- csrfField() %>
+    <h3>Points per visit</h3>
+    <div class="table-wrap"><table class="t edit-table">
+      <thead><tr><th>Visit type</th><th class="num">Points</th><th class="num">Order</th><th>On</th></tr></thead>
+      <tbody><% types.forEach(function (t) { %><tr>
+        <td><input class="input" name="label_<%= t.key %>" value="<%= t.label %>"></td>
+        <td><input class="input num-in" type="number" min="0" name="points_<%= t.key %>" value="<%= t.points %>"></td>
+        <td><input class="input num-in" type="number" name="sort_<%= t.key %>" value="<%= t.sort %>"></td>
+        <td><input type="checkbox" name="active_<%= t.key %>"<%= t.active ? ' checked' : '' %> aria-label="Active"></td></tr><% }) %>
+        <tr><td><input class="input" name="new_label" placeholder="Add a visit type…"></td><td><input class="input num-in" type="number" min="0" name="new_points" placeholder="0"></td><td></td><td></td></tr>
+      </tbody></table></div>
+    <p class="muted small">Daily cap, weekly bonus, targets and other bonuses are in <a href="/admin/settings">Settings</a>.</p>
+    <button class="btn btn-primary" type="submit">Save visit points</button>
+  </form>
+  <form class="card" id="levels" method="post" action="/admin/points/levels">
+    <%- csrfField() %>
+    <h3>Levels</h3>
+    <p class="muted small">Lifetime points unlock each level. The multiplier boosts points on confirmed deals.</p>
+    <% const lv = levels.concat(Array.from({ length: Math.max(0, 6 - levels.length) }, () => ({ name: '', min: '', mult: '' }))); %>
+    <div class="table-wrap"><table class="t edit-table"><thead><tr><th>Level</th><th class="num">From points</th><th class="num">Multiplier</th></tr></thead><tbody>
+      <% lv.forEach(function (l, i) { %><tr><td><input class="input" name="lv_name_<%= i %>" value="<%= l.name %>"></td><td><input class="input num-in" type="number" min="0" name="lv_min_<%= i %>" value="<%= l.min %>"></td><td><input class="input num-in" type="number" step="0.01" min="1" max="3" name="lv_mult_<%= i %>" value="<%= l.mult %>"></td></tr><% }) %>
+    </tbody></table></div>
+    <button class="btn btn-primary" type="submit">Save levels</button>
+  </form>
+</div>
+<div class="card" id="products">
+  <h3>Products &amp; deal points</h3>
+  <p class="muted small">“Percent” pays a share of the contract value (converted to points at the current rupees-per-point). “Fixed” pays points per unit (school, student or enrolment). Changes apply to deals confirmed from now on.</p>
+  <div class="grid grid-2">
+    <% products.concat([{ id: 0, name: '', short: '', description: '', price_note: '', points_mode: 'fixed', points_value: 0, unit_label: 'per school', sort: 99, active: 1 }]).forEach(function (p) { %>
+    <form class="card product-edit<%= p.active ? '' : ' off' %>" method="post" action="/admin/points/products">
+      <%- csrfField() %>
+      <input type="hidden" name="id" value="<%= p.id %>">
+      <p class="label"><%= p.id ? 'Product' : 'Add a product' %></p>
+      <label class="field"><span>Name</span><input class="input" name="name" value="<%= p.name %>"<%= p.id ? ' required' : '' %>></label>
+      <div class="form-row">
+        <label class="field"><span>Tagline</span><input class="input" name="short" value="<%= p.short || '' %>"></label>
+        <label class="field"><span>Price note</span><input class="input" name="price_note" value="<%= p.price_note || '' %>"></label>
+      </div>
+      <label class="field"><span>Description</span><textarea class="input" name="description" rows="3"><%= p.description || '' %></textarea></label>
+      <div class="form-row">
+        <label class="field"><span>Points mode</span><select class="input" name="points_mode"><option value="fixed"<%= p.points_mode === 'fixed' ? ' selected' : '' %>>Fixed points</option><option value="percent"<%= p.points_mode === 'percent' ? ' selected' : '' %>>% of value</option></select></label>
+        <label class="field"><span>Value</span><input class="input" type="number" step="0.01" min="0" name="points_value" value="<%= p.points_value %>"></label>
+        <label class="field"><span>Unit</span><input class="input" name="unit_label" value="<%= p.unit_label %>"></label>
+      </div>
+      <div class="btn-row"><label class="check"><input type="checkbox" name="active"<%= p.active ? ' checked' : '' %>> Active</label><input class="input num-in" type="number" name="sort" value="<%= p.sort %>" aria-label="Order"><button class="btn btn-<%= p.id ? 'soft' : 'primary' %> btn-sm" type="submit"><%= p.id ? 'Save' : 'Add product' %></button></div>
+    </form>
+    <% }) %>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

@@ -1,0 +1,25 @@
+<%- include('../partials/app-start', { title, subtitle: 'News and nudges on every partner’s home page' }) %>
+<div class="two-col wide-left">
+  <div class="stack">
+    <% if (!rows.length) { %><div class="card empty">No announcements yet.</div><% } %>
+    <% rows.forEach(function (a) { %>
+    <div class="card announce<%= a.pinned ? ' pinned' : '' %>">
+      <div class="card-head"><div><p class="label"><%= a.pinned ? 'Pinned · ' : '' %><%= U.fmtDateTime(a.created_at) %> · <%= a.author || '' %></p><h3><%= a.title %></h3></div>
+        <div class="btn-row">
+          <form method="post" action="/admin/announcements/<%= a.id %>/pin"><%- csrfField() %><button class="btn btn-soft btn-xs" type="submit"><%= a.pinned ? 'Unpin' : 'Pin' %></button></form>
+          <form method="post" action="/admin/announcements/<%= a.id %>/delete"><%- csrfField() %><button class="btn btn-danger btn-xs" type="submit" data-confirm="Delete this announcement?">Delete</button></form>
+        </div></div>
+      <% if (a.body) { %><p class="muted"><%= a.body %></p><% } %>
+    </div>
+    <% }) %>
+  </div>
+  <form class="card" method="post" action="/admin/announcements">
+    <%- csrfField() %>
+    <h3>Post an announcement</h3>
+    <label class="field"><span>Headline</span><input class="input" name="title" required placeholder="Double points on demos this week!"></label>
+    <label class="field"><span>Details <span class="hint">optional</span></span><textarea class="input" name="body" rows="4"></textarea></label>
+    <label class="check"><input type="checkbox" name="pinned"> Pin to the top</label>
+    <button class="btn btn-primary" type="submit" style="margin-top:12px"><%- icon('megaphone') %>Post</button>
+  </form>
+</div>
+<%- include('../partials/app-end') %>

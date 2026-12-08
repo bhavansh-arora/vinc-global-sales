@@ -1,0 +1,24 @@
+<% const fe = (k) => errors[k] ? `<span class="field-err">${esc(errors[k])}</span>` : ''; %>
+<div class="form-row">
+  <label class="field"><span>School name</span><input class="input" name="name" value="<%= school.name || '' %>" required><%- fe('name') %></label>
+  <label class="field"><span>District</span><select class="input" name="district_id"><% districts.forEach(function (d) { %><option value="<%= d.id %>"<%= Number(school.district_id) === d.id ? ' selected' : '' %>><%= d.name %></option><% }) %></select><%- fe('district_id') %></label>
+</div>
+<div class="form-row">
+  <label class="field"><span>Board</span><select class="input" name="board"><% ['CBSE','ICSE','State board','IB / Cambridge','Other'].forEach(function (b) { %><option<%= school.board === b ? ' selected' : '' %>><%= b %></option><% }) %></select></label>
+  <label class="field"><span>Area / locality</span><input class="input" name="locality" value="<%= school.locality || '' %>"></label>
+  <label class="field"><span>PIN code</span><input class="input mono" name="pin" inputmode="numeric" maxlength="6" value="<%= school.pin || '' %>"><%- fe('pin') %></label>
+</div>
+<label class="field"><span>Address <span class="hint">optional</span></span><input class="input" name="address" value="<%= school.address || '' %>"></label>
+<div class="form-row">
+  <label class="field"><span>Contact person</span><input class="input" name="contact_name" value="<%= school.contact_name || '' %>"></label>
+  <label class="field"><span>Their role</span><input class="input" name="contact_role" value="<%= school.contact_role || '' %>" list="roles2"></label>
+</div>
+<datalist id="roles2"><option>Principal</option><option>Vice principal</option><option>Correspondent / trustee</option><option>Academic coordinator</option><option>Skill / ATL teacher</option></datalist>
+<div class="form-row">
+  <label class="field"><span>Phone</span><input class="input" name="contact_phone" inputmode="tel" value="<%= school.contact_phone || '' %>"></label>
+  <label class="field"><span>Email</span><input class="input" type="email" name="contact_email" value="<%= school.contact_email || '' %>"><%- fe('contact_email') %></label>
+</div>
+<div class="form-row">
+  <label class="field"><span>Students in Grades 6–8</span><input class="input" type="number" min="0" name="students_6_8" value="<%= school.students_6_8 || '' %>"></label>
+  <label class="field"><span>Total students</span><input class="input" type="number" min="0" name="total_students" value="<%= school.total_students || '' %>"></label>
+</div>

@@ -1,0 +1,19 @@
+<header class="site-header">
+  <div class="wrap header-row">
+    <%- include('brand') %>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="/#how">How it works</a>
+      <a href="/#sell">What you sell</a>
+      <a href="/#earn">How you earn</a>
+      <a href="/#faq">FAQ</a>
+      <div class="nav-auth">
+        <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+        <a class="btn btn-primary btn-sm" href="/apply">Apply now</a>
+      </div>
+    </nav>
+    <div class="header-tools">
+      <%- include('theme-btn') %>
+      <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="nav" data-menu-toggle><i aria-hidden="true"></i>Menu</button>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,93 @@
+<%- include('../partials/app-start', { title, subtitle: 'Record what happened and what the school said' }) %>
+<% const fe = (k) => errors[k] ? `<span class="field-err">${esc(errors[k])}</span>` : ''; const fp = [].concat(form.products || []).map(Number); %>
+<form method="post" action="/app/visits" class="visit-form" novalidate>
+  <%- csrfField() %>
+  <div class="two-col wide-left">
+    <div class="stack">
+      <div class="card">
+        <h3>Where</h3>
+        <label class="field"><span>School</span>
+          <select class="input" name="school_id" data-school-select required>
+            <option value="">Choose a school</option>
+            <% schools.forEach(function (s) { %><option value="<%= s.id %>"<%= String(form.school_id) === String(s.id) ? ' selected' : '' %>><%= s.name %><%= s.locality ? ` · ${s.locality}` : '' %></option><% }) %>
+            <option value="new"<%= form.school_id === 'new' ? ' selected' : '' %>>+ A new school (not in my list yet)</option>
+          </select><%- fe('school_id') %>
+        </label>
+        <div class="new-school" data-new-school<%= form.school_id === 'new' ? '' : ' hidden' %>>
+          <p class="notice info"><%- icon('sparkle') %><span>New schools earn <b>+<%= settings.new_lead_points %></b> points on top of the visit.</span></p>
+          <div class="form-row">
+            <label class="field"><span>School name</span><input class="input" name="ns_name" value="<%= form.ns_name || '' %>"><%- fe('ns_name') %></label>
+            <label class="field"><span>District</span><select class="input" name="ns_district"><% districts.forEach(function (d) { %><option value="<%= d.id %>"<%= Number(form.ns_district) === d.id ? ' selected' : '' %>><%= d.name %></option><% }) %></select><%- fe('ns_district') %></label>
+          </div>
+          <div class="form-row">
+            <label class="field"><span>Board</span><select class="input" name="ns_board"><% ['CBSE','ICSE','State board','IB / Cambridge','Other'].forEach(function (b) { %><option<%= form.ns_board === b ? ' selected' : '' %>><%= b %></option><% }) %></select></label>
+            <label class="field"><span>Area / locality</span><input class="input" name="ns_locality" value="<%= form.ns_locality || '' %>"></label>
+            <label class="field"><span>PIN code</span><input class="input mono" name="ns_pin" inputmode="numeric" maxlength="6" value="<%= form.ns_pin || '' %>"><%- fe('ns_pin') %></label>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="field"><span>Date of visit</span><input class="input" type="date" name="visit_date" value="<%= form.visit_date || U.today() %>" max="<%= U.today() %>" min="<%= U.addDays(U.today(), -settings.backdate_days) %>"><%- fe('visit_date') %></label>
+        </div>
+        <fieldset class="field">
+          <legend>What kind of visit?</legend>
+          <div class="choice-grid">
+            <% types.forEach(function (t) { %>
+            <label class="choice-chip"><input type="radio" name="visit_type" value="<%= t.key %>"<%= form.visit_type === t.key ? ' checked' : '' %> required><span><%= t.label %><b>+<%= t.points %></b></span></label>
+            <% }) %>
+          </div><%- fe('visit_type') %>
+        </fieldset>
+      </div>
+      <div class="card">
+        <h3>Who you met</h3>
+        <div class="form-row">
+          <label class="field"><span>Name</span><input class="input" name="person_met" value="<%= form.person_met || '' %>" placeholder="Mrs. Lakshmi Rao"></label>
+          <label class="field"><span>Role</span><input class="input" name="person_role" value="<%= form.person_role || '' %>" list="roles" placeholder="Principal"></label>
+          <label class="field"><span>Phone <span class="hint">optional</span></span><input class="input" name="contact_phone" inputmode="tel" value="<%= form.contact_phone || '' %>"></label>
+        </div>
+        <datalist id="roles"><option>Principal</option><option>Vice principal</option><option>Correspondent / trustee</option><option>Academic coordinator</option><option>Skill / ATL teacher</option><option>Computer teacher</option><option>Administrator</option></datalist>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <h3>Client feedback</h3>
+        <label class="field"><span>What did they say?</span><textarea class="input" name="feedback" rows="5" required placeholder="Their needs, what they liked, budget timing, who else decides…"><%= form.feedback || '' %></textarea><%- fe('feedback') %></label>
+        <fieldset class="field">
+          <legend>How interested are they?</legend>
+          <div class="rating">
+            <% [1,2,3,4,5].forEach(function (n) { %><label><input type="radio" name="interest" value="<%= n %>"<%= Number(form.interest) === n ? ' checked' : '' %>><span><%= n %></span></label><% }) %>
+            <span class="muted small">1 = not now · 5 = ready to buy</span>
+          </div><%- fe('interest') %>
+        </fieldset>
+        <fieldset class="field">
+          <legend>Overall mood</legend>
+          <div class="seg-radio">
+            <% [['positive','Positive'],['neutral','Neutral'],['negative','Negative']].forEach(function (s) { %><label><input type="radio" name="sentiment" value="<%= s[0] %>"<%= (form.sentiment || 'neutral') === s[0] ? ' checked' : '' %>><span><%= s[1] %></span></label><% }) %>
+          </div>
+        </fieldset>
+        <fieldset class="field">
+          <legend>Interested in</legend>
+          <div class="check-list">
+            <% products.forEach(function (p) { %><label class="check"><input type="checkbox" name="products" value="<%= p.id %>"<%= fp.includes(p.id) ? ' checked' : '' %>> <%= p.name %></label><% }) %>
+          </div>
+        </fieldset>
+        <label class="field"><span>Objections or concerns <span class="hint">optional</span></span><textarea class="input" name="objections" rows="2"><%= form.objections || '' %></textarea></label>
+      </div>
+      <div class="card">
+        <h3>Next step</h3>
+        <label class="field"><span>What happens next?</span><input class="input" name="next_step" value="<%= form.next_step || '' %>" placeholder="Demo for Grade 7 teachers"></label>
+        <div class="form-row">
+          <label class="field"><span>Follow-up date</span><input class="input" type="date" name="next_followup" value="<%= form.next_followup || '' %>" min="<%= U.addDays(U.today(), -settings.backdate_days) %>"><%- fe('next_followup') %></label>
+          <label class="field"><span>Move school to</span>
+            <select class="input" name="stage_after"><option value="">Keep current stage</option><% STAGES.filter((s) => s[0] !== 'won').forEach(function (s) { %><option value="<%= s[0] %>"<%= form.stage_after === s[0] ? ' selected' : '' %>><%= s[1] %></option><% }) %></select>
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit"><%- icon('check') %>Save visit</button>
+          <button class="btn btn-ghost" type="submit" name="again" value="1">Save &amp; log another</button>
+        </div>
+        <p class="muted small" style="margin-top:10px">Only the first visit to a school each day earns points, and up to <%= settings.daily_visit_cap %> visits a day. Fake visits are removed and end your partnership.</p>
+      </div>
+    </div>
+  </div>
+</form>
+<%- include('../partials/app-end') %>

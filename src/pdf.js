@@ -1,0 +1,125 @@
+'use strict';
+// PDF work with pdf-lib: checking uploads, stamping signed agreements, and the demo agreement.
+const fs = require('fs');
+const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
+const U = require('./util');
+
+const INK = rgb(0.169, 0.102, 0.063);
+const MUTED = rgb(0.43, 0.33, 0.26);
+const AMBER = rgb(0.85, 0.54, 0.11);
+const TEAL = rgb(0.12, 0.44, 0.4);
+
+/** Check an uploaded PDF opens; returns its page count. */
+async function inspect(filePath) {
+  const doc = await PDFDocument.load(fs.readFileSync(filePath), { ignoreEncryption: true });
+  return { pages: doc.getPageCount() };
+}
+
+// pdf-lib's standard fonts only encode WinAnsi; swap characters they cannot draw.
+const safe = (s) => String(s ?? '').replace(/₹/g, 'Rs ').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/·/g, '-').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?');
+
+function wrap(text, font, size, width) {
+  const lines = [];
+  for (const para of safe(text).split('\n')) {
+    let line = '';
+    for (let word of para.split(/\s+/)) {
+      // Break strings with no spaces (hashes, long URLs) that would run off the page.
+      while (font.widthOfTextAtSize(word, size) > width) {
+        let n = word.length - 1;
+        while (n > 1 && font.widthOfTextAtSize(word.slice(0, n), size) > width) n--;
+        if (line) { lines.push(line); line = ''; }
+        lines.push(word.slice(0, n));
+        word = word.slice(n);
+      }
+      const t = line ? `${line} ${word}` : word;
+      if (font.widthOfTextAtSize(t, size) > width && line) { lines.push(line); line = word; } else line = t;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+/**
+ * The signed copy: the original agreement with a footer stamp on every page, plus a signature
+ * certificate page with the drawn signature, the signer, time, IP and the original's SHA-256.
+ */
+async function signAgreement({ originalPath, signaturePng, agreement, signer, signedAt, ip, userAgent, docSha }) {
+  const original = fs.readFileSync(originalPath);
+  let doc;
+  try {
+    doc = await PDFDocument.load(original, { ignoreEncryption: true });
+  } catch {
+    doc = await PDFDocument.create();
+  }
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const when = U.fmtDateTime(signedAt) + ' IST';
+  const stamp = safe(`Signed electronically by ${signer.name} (${signer.vinc_id}) on ${when}. Certificate on the last page.`);
+  for (const page of doc.getPages()) {
+    const { width } = page.getSize();
+    page.drawText(stamp, { x: 24, y: 12, size: 7, font, color: MUTED, maxWidth: width - 48 });
+  }
+
+  const page = doc.addPage([595.28, 841.89]);
+  const W = 595.28; const M = 56;
+  let y = 780;
+  page.drawRectangle({ x: 0, y: 812, width: W, height: 30, color: INK });
+  page.drawText('VINC GLOBAL - SALES PARTNER PORTAL', { x: M, y: 823, size: 9, font: bold, color: rgb(0.94, 0.71, 0.3) });
+  page.drawText('Electronic signature certificate', { x: M, y, size: 22, font: bold, color: INK }); y -= 26;
+  page.drawText(safe(`${agreement.title} - version ${agreement.version}`), { x: M, y, size: 12, font, color: MUTED }); y -= 34;
+
+  const rows = [
+    ['Signed by', signer.name], ['VINC ID', signer.vinc_id], ['Email', signer.email], ['Phone', signer.phone || '-'],
+    ['District', signer.districts || '-'], ['Typed name', signer.typedName], ['Signed at', when], ['IP address', ip || '-'],
+    ['Device', (userAgent || '-').slice(0, 110)], ['Original document SHA-256', docSha],
+  ];
+  for (const [k, v] of rows) {
+    page.drawText(safe(k).toUpperCase(), { x: M, y, size: 8, font: bold, color: MUTED });
+    const lines = wrap(v, font, 11, W - M * 2 - 170);
+    lines.forEach((ln, i) => page.drawText(ln, { x: M + 170, y: y - i * 14, size: 11, font, color: INK }));
+    y -= 14 * lines.length + 10;
+  }
+  y -= 10;
+  page.drawText('SIGNATURE', { x: M, y, size: 8, font: bold, color: MUTED }); y -= 10;
+  const png = await doc.embedPng(signaturePng);
+  const dims = png.scaleToFit(260, 110);
+  page.drawRectangle({ x: M, y: y - 120, width: 300, height: 120, borderColor: rgb(0.86, 0.8, 0.68), borderWidth: 1, color: rgb(1, 0.98, 0.94) });
+  page.drawImage(png, { x: M + 20, y: y - 115 + (110 - dims.height) / 2, width: dims.width, height: dims.height });
+  y -= 150;
+  const consent = `By signing, ${signer.name} confirmed they had read the agreement in full, agreed to be bound by it, and consented to sign electronically under the Information Technology Act, 2000. The SHA-256 fingerprint above identifies the exact document that was signed: any change to the original produces a different fingerprint.`;
+  for (const ln of wrap(consent, font, 9.5, W - M * 2)) { page.drawText(ln, { x: M, y, size: 9.5, font, color: MUTED }); y -= 13; }
+  page.drawLine({ start: { x: M, y: 70 }, end: { x: W - M, y: 70 }, thickness: 1, color: AMBER });
+  page.drawText('Generated by the VINC Sales Partner Portal. Keep this copy for your records.', { x: M, y: 54, size: 8.5, font, color: TEAL });
+  return Buffer.from(await doc.save());
+}
+
+/** A clearly-marked sample agreement for the demo data. Replace it with your own in Admin → Agreements. */
+async function sampleAgreement() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 595.28; const H = 841.89; const M = 60;
+  const sections = [
+    ['SAMPLE ONLY', 'This is a placeholder created by the demo data so the signing flow can be tried. It is not legal advice and not a real agreement. Upload your own agreement in Admin > Agreements.'],
+    ['1. Engagement', 'VINC engages the Partner as an independent sales partner to introduce VINC products and services to schools in the district(s) assigned in the portal. Nothing in this agreement makes the Partner an employee of VINC.'],
+    ['2. Exclusive district', 'While this agreement is in force, VINC will not assign the Partner\'s district to another sales partner, and the Partner will work only in that district. The admin may change districts with notice in the portal.'],
+    ['3. Points and payouts', 'The Partner earns points for verified activity and confirmed sales at the rates published in the portal. Points are converted to money at the published rate, paid monthly to the Partner\'s verified bank account, after deduction of tax at source where applicable.'],
+    ['4. Conduct', 'The Partner will represent VINC honestly, quote only approved prices, never claim any affiliation with or endorsement by NCERT or CBSE, log only genuine visits, and keep school contacts and VINC information confidential.'],
+    ['5. Training', 'The Partner will complete the training modules in the portal before starting work, and any new required modules within 14 days of publication.'],
+    ['6. Exit', 'Either party may end this agreement with 15 days\' notice through the portal. The Partner will hand over all open school leads and sign the exit declaration. Approved points are settled in a final payout.'],
+    ['7. Governing law', 'This agreement is governed by the laws of India, with courts at Bengaluru having jurisdiction.'],
+  ];
+  let page = doc.addPage([W, H]);
+  let y = H - 70;
+  page.drawText('VINC Sales Partner Agreement', { x: M, y, size: 22, font: bold, color: INK }); y -= 22;
+  page.drawText('Version 1.0 - SAMPLE', { x: M, y, size: 11, font, color: AMBER }); y -= 34;
+  for (const [h, body] of sections) {
+    if (y < 140) { page = doc.addPage([W, H]); y = H - 70; }
+    page.drawText(safe(h), { x: M, y, size: 12.5, font: bold, color: INK }); y -= 18;
+    for (const ln of wrap(body, font, 10.5, W - M * 2)) { page.drawText(ln, { x: M, y, size: 10.5, font, color: INK }); y -= 15; }
+    y -= 12;
+  }
+  return Buffer.from(await doc.save());
+}
+
+module.exports = { inspect, signAgreement, sampleAgreement, safe };

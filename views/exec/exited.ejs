@@ -1,0 +1,14 @@
+<%- include('../partials/app-start', { title, subtitle: 'Your engagement has ended' }) %>
+<section class="hello">
+  <p class="label">Thank you</p>
+  <h2>Thanks for everything you did for VINC, <%= user.name.split(' ')[0] %>.</h2>
+  <p>Your engagement ended on <%= U.fmtDate(user.exited_at) %>. Your payslips and signed agreement stay available here.</p>
+</section>
+<div class="card">
+  <div class="card-head"><h3>Payouts</h3><a class="btn btn-soft btn-sm" href="/app/wallet">Open wallet</a></div>
+  <% if (!payouts.length) { %><p class="empty">No payouts.</p><% } else { %>
+  <div class="table-wrap"><table class="t"><thead><tr><th>Requested</th><th>Type</th><th class="num">Net</th><th>Status</th><th></th></tr></thead><tbody>
+    <% payouts.forEach(function (p) { %><tr><td><%= U.fmtDate(p.created_at) %></td><td><%= p.kind === 'final' ? 'Final settlement' : 'Monthly' %></td><td class="num"><%= U.inrPaise(p.net_paise) %></td><td><%- statusChip(p.status) %></td><td><a href="/app/payslip/<%= p.id %>">Payslip</a></td></tr><% }) %>
+  </tbody></table></div><% } %>
+</div>
+<%- include('../partials/app-end') %>

@@ -1,0 +1,40 @@
+<%- include('../partials/app-start', { title, subtitle: current ? `Current: ${current.title} v${current.version}` : 'No agreement uploaded yet' }) %>
+<div class="two-col wide-left">
+  <div class="stack">
+    <% if (!current) { %><div class="notice warn"><%- icon('pen') %><div><b>No current agreement.</b> Approved partners can't finish onboarding until you upload and activate one.</div></div><% } %>
+    <div class="card">
+      <h3>Versions</h3>
+      <% if (!list.length) { %><p class="empty">Upload your first agreement on the right.</p><% } %>
+      <ul class="rows">
+        <% list.forEach(function (a) { %>
+        <li><div><b><%= a.title %> · v<%= a.version %></b><p class="muted small"><%= a.pages %> page<%= a.pages === 1 ? '' : 's' %> · uploaded <%= U.fmtDate(a.created_at) %> · <%= a.signed %> signed<%= a.notes ? ` · ${a.notes}` : '' %></p><p class="mono small muted">SHA-256 <%= a.sha256.slice(0, 24) %>…</p></div>
+          <div class="right"><% if (a.active) { %><span class="chip ok"><span class="dot"></span>Current</span><% } else { %><form method="post" action="/admin/agreements/<%= a.id %>/activate"><%- csrfField() %><button class="btn btn-soft btn-xs" type="submit" data-confirm="Make v<%= a.version %> the current agreement? Every active partner will have to sign it.">Make current</button></form><% } %><a class="btn btn-ghost btn-xs" href="/files/agreement/<%= a.id %>" target="_blank" rel="noopener">View</a></div></li>
+        <% }) %>
+      </ul>
+    </div>
+    <% if (current) { %>
+    <div class="card">
+      <h3>Not yet signed (v<%= current.version %>)</h3>
+      <% if (!pending.length) { %><p class="empty">Everyone has signed.</p><% } %>
+      <ul class="rows"><% pending.forEach(function (p) { %><li><a href="/admin/partners/<%= p.id %>"><b><%= p.name %></b></a><span class="muted small mono"><%= p.vinc_id %></span><%- statusChip(p.status) %></li><% }) %></ul>
+    </div>
+    <% } %>
+    <div class="card">
+      <h3>Recent signatures</h3>
+      <% if (!recent.length) { %><p class="empty">No signatures yet.</p><% } %>
+      <ul class="rows"><% recent.forEach(function (s) { %><li><div><b><%= s.name %></b><p class="muted small">v<%= s.version %> · <%= U.fmtDateTime(s.signed_at) %> · IP <%= s.ip %></p></div><a class="btn btn-ghost btn-xs" href="/files/signed/<%= s.id %>"><%- icon('download') %>Signed PDF</a></li><% }) %></ul>
+    </div>
+  </div>
+  <form class="card" method="post" action="/admin/agreements" enctype="multipart/form-data">
+    <%- csrfField() %>
+    <h3>Upload a version</h3>
+    <label class="field"><span>Title</span><input class="input" name="title" value="<%= current ? current.title : 'VINC Sales Partner Agreement' %>"></label>
+    <label class="field"><span>Version</span><input class="input" name="version" placeholder="<%= current ? 'e.g. ' + (Number(current.version) ? (Number(current.version) + 0.1).toFixed(1) : '2.0') : '1.0' %>" required></label>
+    <label class="field"><span>What changed <span class="hint">optional, shown to partners</span></span><input class="input" name="notes"></label>
+    <label class="field"><span>PDF</span><input class="input" type="file" name="file" accept=".pdf,application/pdf" required></label>
+    <label class="check"><input type="checkbox" name="activate" checked> Make it the current agreement now</label>
+    <p class="muted small">Partners sign in the portal with their typed name and a drawn signature. The portal stamps each page and adds a certificate page with the time, IP and document fingerprint.</p>
+    <button class="btn btn-primary" type="submit"><%- icon('upload') %>Upload</button>
+  </form>
+</div>
+<%- include('../partials/app-end') %>

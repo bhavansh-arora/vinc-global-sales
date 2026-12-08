@@ -1,0 +1,19 @@
+<%- include('../partials/app-start', { title, subtitle: `${rows.length} school${rows.length === 1 ? '' : 's'}` }) %>
+<form method="get" class="filters filter-bar">
+  <label class="search"><%- icon('search') %><input class="input" name="q" value="<%= f.q %>" placeholder="Search" aria-label="Search schools"></label>
+  <label class="field inline"><span>Stage</span><select class="input" name="stage"><option value="">All</option><% STAGES.forEach(function (s) { %><option value="<%= s[0] %>"<%= f.stage === s[0] ? ' selected' : '' %>><%= s[1] %></option><% }) %></select></label>
+  <label class="field inline"><span>District</span><select class="input" name="district"><option value="">All</option><% districts.forEach(function (d) { %><option value="<%= d.id %>"<%= f.district === d.id ? ' selected' : '' %>><%= d.name %></option><% }) %></select></label>
+  <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+  <a class="btn btn-soft btn-sm" href="/admin/schools?<%= new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([, v]) => v))).toString() %>&format=csv"><%- icon('csv') %>Export CSV</a>
+</form>
+<% if (!rows.length) { %><div class="card empty">No schools match.</div><% } else { %>
+<div class="table-wrap"><table class="t">
+  <thead><tr><th>School</th><th>District</th><th>Stage</th><th>Partner</th><th>Contact</th><th class="num">Visits</th><th>Last visit</th></tr></thead>
+  <tbody><% rows.forEach(function (s) { %><tr>
+    <td><a href="/admin/schools/<%= s.id %>"><b><%= s.name %></b></a><div class="muted small"><%= [s.board, s.locality, s.pin].filter(Boolean).join(' · ') %></div></td>
+    <td class="small"><%= s.district %></td><td><%- stageChip(s.stage) %></td>
+    <td class="small"><%- s.partner ? `<a href="/admin/partners/${s.partner_id}">${esc(s.partner)}</a>` : '<span class="chip warn">Unassigned</span>' %></td>
+    <td class="small"><%= s.contact_name || '—' %><div class="muted"><%= s.contact_phone || '' %></div></td>
+    <td class="num"><%= s.visits %></td><td class="small"><%= s.last_visit ? U.fmtDate(s.last_visit) : '—' %></td></tr><% }) %></tbody>
+</table></div><% } %>
+<%- include('../partials/app-end') %>

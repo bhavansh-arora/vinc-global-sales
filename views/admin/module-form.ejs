@@ -1,0 +1,52 @@
+<%- include('../partials/app-start', { title, subtitle: m.id ? 'Changes are live for partners as soon as you save' : 'Upload a document or write an article, then add a short quiz' }) %>
+<% const qs = questions.concat(Array.from({ length: Math.max(2, 6 - questions.length) }, () => ({ prompt: '', options: ['', '', '', ''], answer: 0 }))); %>
+<form method="post" action="/admin/training<%= m.id ? '/' + m.id : '' %>" enctype="multipart/form-data" novalidate>
+  <%- csrfField() %>
+  <div class="two-col wide-left">
+    <div class="stack">
+      <div class="card">
+        <h3>Content</h3>
+        <label class="field"><span>Title</span><input class="input" name="title" value="<%= m.title || '' %>" required></label>
+        <label class="field"><span>Summary <span class="hint">one or two lines shown on the card</span></span><input class="input" name="summary" value="<%= m.summary || '' %>"></label>
+        <fieldset class="field"><legend>Type</legend>
+          <div class="seg-radio" data-kind>
+            <% [['pdf','PDF document'],['article','Article'],['video','Video'],['file','Download / other file'],['link','Web link']].forEach(function (k) { %><label><input type="radio" name="kind" value="<%= k[0] %>"<%= m.kind === k[0] ? ' checked' : '' %>><span><%= k[1] %></span></label><% }) %>
+          </div>
+        </fieldset>
+        <label class="field" data-kind-show="pdf file video"><span>File <span class="hint"><%= m.file ? `current: ${m.file_name || 'uploaded file'} · choose a new one to replace it` : 'PDF, images, MP4, PPTX, DOCX or XLSX · up to 200 MB' %></span></span><input class="input" type="file" name="file"></label>
+        <label class="field" data-kind-show="video link"><span>Link <span class="hint">YouTube and Vimeo links play inside the portal</span></span><input class="input" name="url" value="<%= m.url || '' %>" placeholder="https://"></label>
+        <label class="field"><span>Text <span class="hint">for articles, or notes under a document · ## heading, - list, **bold**</span></span><textarea class="input mono-ish" name="body" rows="14"><%= m.body || '' %></textarea></label>
+      </div>
+      <div class="card">
+        <h3>Quiz</h3>
+        <p class="muted small">Leave a question empty to skip it. Partners need <%= settings.pass_mark %>% to pass (change it in Settings). Without questions, marking the module read completes it.</p>
+        <% qs.forEach(function (q, i) { %>
+        <fieldset class="q-edit">
+          <legend>Question <%= i + 1 %></legend>
+          <input class="input" name="q_prompt_<%= i %>" value="<%= q.prompt %>" placeholder="Question">
+          <% for (let j = 0; j < 4; j++) { %>
+          <label class="q-opt"><input type="radio" name="q_ans_<%= i %>" value="<%= j %>"<%= q.prompt && q.answer === j ? ' checked' : '' %> aria-label="Correct answer"><input class="input" name="q_opt_<%= i %>_<%= j %>" value="<%= q.options[j] || '' %>" placeholder="Option <%= j + 1 %>"></label>
+          <% } %>
+        </fieldset>
+        <% }) %>
+        <p class="muted small">Tick the radio button next to the right answer.</p>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <h3>Settings</h3>
+        <label class="field"><span>Category</span><input class="input" name="category" value="<%= m.category || '' %>" list="cats" placeholder="Know VINC"></label>
+        <datalist id="cats"><option>Know VINC</option><option>Selling</option><option>Products</option><option>Rules</option></datalist>
+        <div class="form-row">
+          <label class="field"><span>Minutes</span><input class="input" type="number" min="1" name="minutes" value="<%= m.minutes %>"></label>
+          <label class="field"><span>Order</span><input class="input" type="number" name="sort" value="<%= m.sort %>"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="required"<%= m.required ? ' checked' : '' %>> Required for certification</label><br>
+        <label class="check"><input type="checkbox" name="active"<%= m.active ? ' checked' : '' %>> Visible to partners</label>
+        <p class="muted small" style="margin-top:10px">Adding a new required module means certified partners keep their certificate; new partners need it to finish onboarding.</p>
+        <div class="btn-row"><button class="btn btn-primary" type="submit">Save module</button><a class="btn btn-ghost" href="/admin/training">Cancel</a></div>
+      </div>
+    </div>
+  </div>
+</form>
+<%- include('../partials/app-end') %>

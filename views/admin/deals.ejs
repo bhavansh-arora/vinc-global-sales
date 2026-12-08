@@ -1,0 +1,32 @@
+<%- include('../partials/app-start', { title, subtitle: 'Confirm deals to credit the partner’s points' }) %>
+<nav class="tabs" aria-label="Deal status">
+  <% [['submitted', 'To confirm'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected']].forEach(function (t) { %><a href="/admin/deals?tab=<%= t[0] %>"<%= tab === t[0] ? ' aria-current="page"' : '' %>><%= t[1] %> <span><%= counts[t[0]] || 0 %></span></a><% }) %>
+</nav>
+<% if (!rows.length) { %><div class="card empty">Nothing here.</div><% } %>
+<div class="grid grid-2">
+<% rows.forEach(function (d) { %>
+  <article class="card">
+    <div class="card-head"><div><h3><a href="/admin/schools/<%= d.school_id %>"><%= d.school %></a></h3><p class="muted small"><a href="/admin/partners/<%= d.uid %>"><%= d.partner %></a> · <%= d.district %> · <%= U.fmtDate(d.created_at) %></p></div><%- statusChip(d.status) %></div>
+    <dl class="kv small">
+      <dt>Product</dt><dd><%= d.product %></dd>
+      <dt>Value</dt><dd><%= d.amount ? U.inr(d.amount) : '—' %> · qty <%= d.quantity %></dd>
+      <% if (d.notes) { %><dt>Notes</dt><dd><%= d.notes %></dd><% } %>
+      <dt>Points</dt><dd><% if (d.status === 'submitted') { %>~<b><%= U.num(d.est.points) %></b> (<%= d.points_mode === 'percent' ? `${d.points_value}% of value` : `${U.num(d.points_value)} ${d.unit_label}` %><%= d.est.mult > 1 ? `, ×${d.est.mult} level` : '' %>)<% } else { %><b><%= U.num(d.points) %></b><% } %></dd>
+      <% if (d.admin_note) { %><dt>Admin note</dt><dd><%= d.admin_note %></dd><% } %>
+    </dl>
+    <% if (d.proof_file) { %><p><a class="btn btn-ghost btn-xs" href="/files/deal/<%= d.id %>" target="_blank" rel="noopener"><%- icon('file') %>View proof</a></p><% } %>
+    <% if (d.status === 'submitted') { %>
+    <form method="post" action="/admin/deals/<%= d.id %>/confirm" class="form-row">
+      <%- csrfField() %>
+      <label class="field"><span>Confirmed value (₹)</span><input class="input" name="amount" value="<%= d.amount %>"></label>
+      <label class="field"><span>Qty</span><input class="input" type="number" min="1" name="quantity" value="<%= d.quantity %>"></label>
+      <label class="field"><span>Note <span class="hint">optional</span></span><input class="input" name="note"></label>
+      <div class="field"><span>&nbsp;</span><button class="btn btn-primary" type="submit"><%- icon('check') %>Confirm</button></div>
+    </form>
+    <details class="inline-action"><summary class="btn btn-danger btn-xs">Reject</summary>
+      <form method="post" action="/admin/deals/<%= d.id %>/reject"><%- csrfField() %><input class="input" name="note" placeholder="Reason (partner sees this)" required><button class="btn btn-danger btn-xs" type="submit">Reject deal</button></form></details>
+    <% } %>
+  </article>
+<% }) %>
+</div>
+<%- include('../partials/app-end') %>

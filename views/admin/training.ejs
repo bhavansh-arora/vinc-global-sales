@@ -1,0 +1,14 @@
+<%- include('../partials/app-start', { title, subtitle: 'Documents, videos and articles every partner must go through' }) %>
+<div class="filters"><p class="muted small" style="margin:0"><%= execs %> partner<%= execs === 1 ? '' : 's' %> in training or active</p><a class="btn btn-primary btn-sm" href="/admin/training/new"><%- icon('upload') %>Add a module</a></div>
+<div class="table-wrap"><table class="t">
+  <thead><tr><th>#</th><th>Module</th><th>Type</th><th>Quiz</th><th>Completion</th><th class="num">Avg score</th><th></th></tr></thead>
+  <tbody><% mods.forEach(function (m) { const pct = execs ? Math.round(m.passed / execs * 100) : 0; %><tr class="<%= m.active ? '' : 'void-row' %>">
+    <td class="num"><%= m.sort %></td>
+    <td><b><%= m.title %></b><div class="muted small"><%= m.category || '' %> · <%= m.minutes %> min · <%= m.required ? 'required' : 'optional' %><%= m.active ? '' : ' · hidden' %></div></td>
+    <td><span class="chip"><%= m.kind %></span></td>
+    <td class="small"><%= m.qcount ? `${m.qcount} questions` : 'Read only' %></td>
+    <td style="min-width:140px"><div class="meter"><i style="--p:<%= pct %>%;--c:var(--teal)"></i></div><span class="small muted"><%= m.passed %> of <%= execs %> passed</span></td>
+    <td class="num"><%= m.avg_score != null ? m.avg_score + '%' : '—' %></td>
+    <td><a class="btn btn-soft btn-xs" href="/admin/training/<%= m.id %>">Edit</a></td></tr><% }) %></tbody>
+</table></div>
+<%- include('../partials/app-end') %>

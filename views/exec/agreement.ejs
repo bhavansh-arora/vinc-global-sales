@@ -1,0 +1,50 @@
+<%- include('../partials/app-start', { title, subtitle: a ? `${a.title} · version ${a.version}` : 'Waiting for the agreement' }) %>
+<% if (!a) { %>
+  <div class="card empty"><p>The VINC team hasn't uploaded the partner agreement yet. You'll see it here as soon as it's ready.</p></div>
+<% } else { %>
+<div class="two-col wide-left">
+  <div class="card doc-card">
+    <div class="card-head"><h3><%= a.title %></h3><a class="btn btn-soft btn-sm" href="/files/agreement/<%= a.id %>" target="_blank" rel="noopener"><%- icon('eye') %>Open full screen</a></div>
+    <div class="pdf-frame tall"><iframe src="/files/agreement/<%= a.id %>" title="<%= a.title %>"></iframe></div>
+    <p class="muted small mono">Version <%= a.version %> · <%= a.pages %> page<%= a.pages === 1 ? '' : 's' %> · SHA-256 <%= a.sha256.slice(0, 16) %>…</p>
+    <% if (a.notes) { %><p class="small"><b>What's new:</b> <%= a.notes %></p><% } %>
+  </div>
+  <div class="stack">
+    <% if (sig) { %>
+    <div class="card signed-card">
+      <div class="success-burst"><svg class="tick" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><path d="M30 52 l14 14 l27 -30"/></svg></div>
+      <h3>Signed on <%= U.fmtDateTime(sig.signed_at) %></h3>
+      <p class="muted small">Signed as “<%= sig.typed_name %>” from IP <%= sig.ip %>.</p>
+      <img class="sig-img" src="/files/signature/<%= sig.id %>" alt="Your signature">
+      <a class="btn btn-primary" href="/files/signed/<%= sig.id %>"><%- icon('download') %>Download signed copy</a>
+    </div>
+    <% } else if (['onboarding','active','exit_requested'].includes(user.status)) { %>
+    <form class="card sign-card" method="post" action="/app/agreement/sign" data-sign-form>
+      <%- csrfField() %>
+      <h3>Sign the agreement</h3>
+      <% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+      <ol class="small muted sign-steps"><li>Read the whole agreement on the left.</li><li>Type your full name: <b><%= user.name %></b></li><li>Draw your signature with your finger or mouse.</li></ol>
+      <label class="field"><span>Full name</span><input class="input" name="typed_name" autocomplete="name" required placeholder="<%= user.name %>"></label>
+      <div class="field">
+        <span>Signature</span>
+        <div class="sigpad"><canvas width="600" height="220" data-sigpad aria-label="Draw your signature here"></canvas><span class="sigpad-hint" data-sig-hint>Sign here</span></div>
+        <div class="btn-row"><button class="btn btn-soft btn-xs" type="button" data-sig-clear>Clear</button></div>
+        <input type="hidden" name="signature" data-sig-out>
+      </div>
+      <label class="check"><input type="checkbox" name="agree" required> I have read this agreement in full and I agree to sign it electronically.</label>
+      <button class="btn btn-primary" type="submit" style="margin-top:14px;width:100%"><%- icon('pen') %>Sign agreement</button>
+      <p class="muted small" style="margin-top:10px">Your name, time, IP address and the document's fingerprint are recorded with your signature. Both you and VINC get the signed copy.</p>
+    </form>
+    <% } %>
+    <% if (history.length) { %>
+    <div class="card">
+      <h3>Signed versions</h3>
+      <ul class="rows">
+        <% history.forEach(function (h) { %><li><div><b><%= h.title %></b><p class="muted small">v<%= h.version %> · <%= U.fmtDate(h.signed_at) %></p></div><a class="btn btn-ghost btn-xs" href="/files/signed/<%= h.id %>"><%- icon('download') %>PDF</a></li><% }) %>
+      </ul>
+    </div>
+    <% } %>
+  </div>
+</div>
+<% } %>
+<%- include('../partials/app-end') %>

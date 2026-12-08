@@ -1,0 +1,61 @@
+<%- include('../partials/app-start', { title, subtitle: `${rows.length} visit${rows.length === 1 ? '' : 's'} · ${U.fmtDate(f.from)} to ${U.fmtDate(f.to)}` }) %>
+<% const qs = new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([, v]) => v))).toString(); %>
+<form method="get" class="filters filter-bar">
+  <div class="presets">
+    <% [['Today', 0], ['7 days', 6], ['30 days', 29], ['90 days', 89]].forEach(function (p) { const from = U.addDays(U.today(), -p[1]); %>
+    <a class="btn btn-xs <%= f.from === from && f.to === U.today() ? 'btn-primary' : 'btn-soft' %>" href="?from=<%= from %>&to=<%= U.today() %><%= f.partner ? '&partner=' + f.partner : '' %>"><%= p[0] %></a>
+    <% }) %>
+  </div>
+  <label class="field inline"><span>From</span><input class="input" type="date" name="from" value="<%= f.from %>"></label>
+  <label class="field inline"><span>To</span><input class="input" type="date" name="to" value="<%= f.to %>"></label>
+  <label class="field inline"><span>Partner</span><select class="input" name="partner"><option value="">All</option><% partners.forEach(function (p) { %><option value="<%= p.id %>"<%= f.partner === p.id ? ' selected' : '' %>><%= p.name %></option><% }) %></select></label>
+  <label class="field inline"><span>District</span><select class="input" name="district"><option value="">All</option><% districts.forEach(function (d) { %><option value="<%= d.id %>"<%= f.district === d.id ? ' selected' : '' %>><%= d.name %></option><% }) %></select></label>
+  <label class="field inline"><span>Type</span><select class="input" name="type"><option value="">All</option><% types.forEach(function (t) { %><option value="<%= t.key %>"<%= f.type === t.key ? ' selected' : '' %>><%= t.label %></option><% }) %></select></label>
+  <label class="field inline"><span>Mood</span><select class="input" name="sentiment"><option value="">All</option><% ['positive','neutral','negative'].forEach(function (s) { %><option<%= f.sentiment === s ? ' selected' : '' %>><%= s %></option><% }) %></select></label>
+  <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+  <a class="btn btn-soft btn-sm" href="/admin/activity?<%= qs %>&format=csv"><%- icon('csv') %>Export CSV</a>
+</form>
+
+<% if (summary.length) { %>
+<div class="card">
+  <h3>By partner</h3>
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>Partner</th><th>District</th><th class="num">Visits</th><th class="num">Active days</th><th class="num">Schools</th><th class="num">Demos</th><th class="num">Avg interest</th></tr></thead>
+    <tbody><% summary.forEach(function (s) { %><tr><td><a href="/admin/activity?from=<%= f.from %>&to=<%= f.to %>&partner=<%= s.id %>"><b><%= s.name %></b></a></td><td><%= s.district %></td><td class="num"><%= s.visits %></td><td class="num"><%= s.days.size %></td><td class="num"><%= s.schools.size %></td><td class="num"><%= s.demos %></td><td class="num"><%= (s.interest / s.visits).toFixed(1) %></td></tr><% }) %></tbody>
+  </table></div>
+</div>
+<% } %>
+
+<% if (!rows.length) { %><div class="card empty">No visits match these filters.</div><% } %>
+<div class="feed">
+<% rows.forEach(function (v) { %>
+  <article class="card feed-item<%= v.status !== 'ok' ? ' rejected' : '' %>">
+    <div class="feed-head">
+      <div>
+        <p class="small"><a href="/admin/partners/<%= v.user_id %>"><b><%= v.partner %></b></a> <span class="muted mono"><%= v.vinc_id %></span></p>
+        <a href="/admin/schools/<%= v.school_id %>"><b><%= v.school %></b></a><p class="muted small"><%= U.fmtDate(v.visit_date) %> · <%= v.type_label %> · <%= v.district %><%= v.person_met ? ` · met ${v.person_met}${v.person_role ? ` (${v.person_role})` : ''}` : '' %></p>
+      </div>
+      <div class="right">
+        <span class="pts <%= v.status !== 'ok' ? 'void' : '' %>"><%= v.status === 'ok' ? `+${v.points}` : 'Rejected' %></span>
+        <% if (v.status === 'ok') { %>
+        <details class="inline-action"><summary class="btn btn-danger btn-xs">Reject</summary>
+          <form method="post" action="/admin/visits/<%= v.id %>/reject"><%- csrfField() %><input class="input" name="note" placeholder="Reason (partner sees this)" required><button class="btn btn-danger btn-xs" type="submit">Reject &amp; remove points</button></form>
+        </details>
+        <% } else { %>
+        <form method="post" action="/admin/visits/<%= v.id %>/restore"><%- csrfField() %><button class="btn btn-soft btn-xs" type="submit">Restore</button></form>
+        <% } %>
+      </div>
+    </div>
+    <p class="feedback">“<%= v.feedback %>”</p>
+    <% if (v.objections) { %><p class="small"><b>Concerns:</b> <%= v.objections %></p><% } %>
+    <div class="feed-meta">
+      <span class="chip"><%- icon('star') %>Interest <%= v.interest %>/5</span>
+      <span class="chip <%= v.sentiment === 'positive' ? 'ok' : v.sentiment === 'negative' ? 'bad' : '' %>"><%= v.sentiment %></span>
+      <% (v.products || '').split(',').filter(Boolean).forEach(function (pid) { if (products[pid]) { %><span class="chip teal"><%= products[pid] %></span><% } }) %>
+      <% if (v.next_step) { %><span class="chip"><%- icon('arrow') %><%= v.next_step %><%= v.next_followup ? ` · ${U.fmtDateShort(v.next_followup)}` : '' %></span><% } %>
+      <% if (v.admin_note) { %><span class="chip bad"><%= v.admin_note %></span><% } %>
+    </div>
+  </article>
+<% }) %>
+</div>
+<%- include('../partials/app-end') %>

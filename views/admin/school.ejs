@@ -1,0 +1,32 @@
+<%- include('../partials/app-start', { title, subtitle: `${s.district}${s.partner ? ' · ' + s.partner : ' · no partner assigned'}` }) %>
+<div class="school-head card">
+  <div>
+    <div class="btn-row"><%- stageChip(s.stage) %><% if (s.board) { %><span class="chip"><%= s.board %></span><% } %><% if (s.students_6_8) { %><span class="chip"><%= U.num(s.students_6_8) %> students in Grades 6–8</span><% } %></div>
+    <p class="small" style="margin-top:10px"><%= [s.address, s.locality, s.pin].filter(Boolean).join(', ') %></p>
+    <p class="small"><b><%= s.contact_name || 'No contact' %></b><%= s.contact_role ? ` · ${s.contact_role}` : '' %><%= s.contact_phone ? ` · ${s.contact_phone}` : '' %><%= s.contact_email ? ` · ${s.contact_email}` : '' %></p>
+  </div>
+  <% if (s.partner_id) { %><a class="btn btn-soft btn-sm" href="/admin/partners/<%= s.partner_id %>">Partner profile</a><% } %>
+</div>
+<div class="two-col wide-left">
+  <div class="card">
+    <h3>Visits</h3>
+    <% if (!visits.length) { %><p class="empty">No visits yet.</p><% } %>
+    <ol class="timeline-v">
+      <% visits.forEach(function (v) { %>
+      <li class="<%= v.status !== 'ok' ? 'rejected' : '' %>">
+        <div class="tv-head"><b><%= v.type_label %></b><span class="muted small"><%= U.fmtDate(v.visit_date) %> · <%= v.partner %></span><span class="pts <%= v.status !== 'ok' ? 'void' : '' %>"><%= v.status === 'ok' ? `+${v.points}` : 'Rejected' %></span></div>
+        <% if (v.person_met) { %><p class="small muted">Met <%= v.person_met %><%= v.person_role ? ` (${v.person_role})` : '' %></p><% } %>
+        <p class="feedback">“<%= v.feedback %>”</p>
+        <% if (v.objections) { %><p class="small"><b>Concerns:</b> <%= v.objections %></p><% } %>
+        <div class="feed-meta"><span class="chip"><%- icon('star') %>Interest <%= v.interest %>/5</span><% (v.products || '').split(',').filter(Boolean).forEach(function (pid) { if (productNames[pid]) { %><span class="chip teal"><%= productNames[pid] %></span><% } }) %><% if (v.next_step) { %><span class="chip"><%- icon('arrow') %><%= v.next_step %></span><% } %></div>
+      </li>
+      <% }) %>
+    </ol>
+  </div>
+  <div class="card">
+    <h3>Deals</h3>
+    <% if (!deals.length) { %><p class="empty">No deals yet.</p><% } %>
+    <ul class="rows"><% deals.forEach(function (d) { %><li><div><b><%= d.product %></b><p class="muted small"><%= d.amount ? U.inr(d.amount) : `Qty ${d.quantity}` %> · <%= d.partner %> · <%= U.fmtDate(d.created_at) %></p></div><div class="right"><%- statusChip(d.status) %><% if (d.proof_file) { %><a class="btn btn-ghost btn-xs" href="/files/deal/<%= d.id %>" target="_blank" rel="noopener">Proof</a><% } %></div></li><% }) %></ul>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

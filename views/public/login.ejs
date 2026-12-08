@@ -1,0 +1,28 @@
+<%- include('../partials/head', { title, publicPage: true }) %>
+<body>
+<div class="auth">
+  <%- include('auth-art', { artLabel: 'VINC Sales Partners', artTitle: 'Welcome back. Your schools are waiting.', artPoints: ['Log visits and client feedback in seconds', 'Track your points, level and streak', 'Encash to your bank every month'] }) %>
+  <div class="auth-form">
+    <div class="top-tools"><span class="auth-brand-sm"><%- include('../partials/brand') %></span><div class="tools"><%- include('../partials/theme-btn') %></div></div>
+    <div class="auth-card">
+      <%- include('../partials/flash') %>
+      <h1>Log in</h1>
+      <p class="sub">Use your email or your VINC ID.</p>
+      <form method="post" action="/login" novalidate>
+        <%- csrfField() %>
+        <input type="hidden" name="next" value="<%= next %>">
+        <label class="field"><span>Email or VINC ID</span><input class="input" name="login" value="<%= login %>" autocomplete="username" required autofocus></label>
+        <label class="field"><span>Password</span>
+          <span class="pwd-wrap"><input class="input" type="password" name="password" autocomplete="current-password" required><button type="button" data-pwd-toggle aria-label="Show password"><%- icon('eye') %></button></span>
+        </label>
+        <p class="form-error" role="alert"><%= error || '' %></p>
+        <button class="btn btn-primary" type="submit" style="width:100%">Log in <%- icon('arrow', 'arrow') %></button>
+      </form>
+      <p class="alt">New here? <a href="/apply">Apply to become a partner</a></p>
+      <p class="alt muted small">Forgot your password? Ask the VINC team at <a href="mailto:<%= settings.support_email %>"><%= settings.support_email %></a> for a reset.</p>
+    </div>
+  </div>
+</div>
+<%- include('../partials/scripts') %>
+</body>
+</html>

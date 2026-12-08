@@ -1,0 +1,92 @@
+<%- include('../partials/app-start', { title, subtitle: user.vinc_id }) %>
+<div class="two-col">
+  <div class="stack">
+    <div class="card">
+      <h3>Your details</h3>
+      <dl class="kv">
+        <dt>Name</dt><dd><%= user.name %></dd>
+        <dt>Email</dt><dd><%= user.email %></dd>
+        <dt>VINC ID</dt><dd class="mono"><%= user.vinc_id %></dd>
+        <dt>District</dt><dd><%= me.districts.map((d) => d.name).join(', ') || '—' %></dd>
+        <dt>Status</dt><dd><%- statusChip(user.status) %></dd>
+        <dt>Partner since</dt><dd><%= U.fmtDate(user.approved_at) %></dd>
+      </dl>
+      <form method="post" action="/app/profile" class="form-row" style="margin-top:14px">
+        <%- csrfField() %>
+        <label class="field"><span>Mobile</span><input class="input" name="phone" value="<%= user.phone || '' %>"></label>
+        <label class="field"><span>City</span><input class="input" name="city" value="<%= user.city || '' %>"></label>
+        <div class="field"><span>&nbsp;</span><button class="btn btn-soft" type="submit">Save</button></div>
+      </form>
+      <p class="muted small">To change your name or email, write to <a href="mailto:<%= settings.support_email %>"><%= settings.support_email %></a>.</p>
+    </div>
+    <form class="card" id="password" method="post" action="/app/password">
+      <%- csrfField() %>
+      <h3>Change password</h3>
+      <label class="field"><span>Current password</span><input class="input" type="password" name="current" autocomplete="current-password" required></label>
+      <div class="form-row">
+        <label class="field"><span>New password</span><input class="input" type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+        <label class="field"><span>Repeat new password</span><input class="input" type="password" name="password2" autocomplete="new-password" required></label>
+      </div>
+      <button class="btn btn-soft" type="submit">Change password</button>
+    </form>
+  </div>
+
+  <div class="stack">
+    <form class="card" id="kyc" method="post" action="/app/kyc" enctype="multipart/form-data">
+      <%- csrfField() %>
+      <div class="card-head"><h3>KYC for payouts</h3><%- kyc ? statusChip(kyc.status, { submitted: 'Under review', verified: 'Verified', rejected: 'Needs correction' }) : '<span class="chip">Not submitted</span>' %></div>
+      <% if (kyc && kyc.status === 'rejected' && kyc.admin_note) { %><p class="notice bad"><%- icon('x') %><span><b>Please fix:</b> <%= kyc.admin_note %></span></p><% } %>
+      <% if (kyc && kyc.status === 'verified') { %><p class="notice ok"><%- icon('shield') %><span>Verified. Changing anything below sends it for verification again.</span></p><% } %>
+      <p class="muted small">Your PAN and account number are encrypted. Only the VINC payouts team can see them.</p>
+      <label class="field"><span>Name as on PAN</span><input class="input" name="legal_name" value="<%= kyc ? kyc.legal_name : user.name %>" required></label>
+      <div class="form-row">
+        <label class="field"><span>PAN <% if (kyc) { %><span class="hint">on file: <%= kyc.pan_mask %></span><% } %></span><input class="input mono" name="pan" maxlength="10" placeholder="<%= kyc ? 'Leave empty to keep' : 'ABCDE1234F' %>" autocomplete="off"></label>
+        <label class="field"><span>ID proof</span><select class="input" name="id_type"><% ['Aadhaar (masked)', 'Voter ID', 'Passport', 'Driving licence'].forEach(function (t) { %><option<%= kyc && kyc.id_type === t ? ' selected' : '' %>><%= t %></option><% }) %></select></label>
+      </div>
+      <label class="field"><span>Account holder name</span><input class="input" name="account_name" value="<%= kyc ? kyc.account_name : '' %>" required></label>
+      <div class="form-row">
+        <label class="field"><span>Account number <% if (kyc) { %><span class="hint">on file: ••••<%= kyc.account_last4 %></span><% } %></span><input class="input mono" name="account" inputmode="numeric" autocomplete="off" placeholder="<%= kyc ? 'Leave empty to keep' : '' %>"></label>
+        <label class="field"><span>Repeat account number</span><input class="input mono" name="account2" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <div class="form-row">
+        <label class="field"><span>IFSC</span><input class="input mono" name="ifsc" maxlength="11" value="<%= kyc ? kyc.ifsc : '' %>" placeholder="SBIN0001234" required></label>
+        <label class="field"><span>Bank name</span><input class="input" name="bank_name" value="<%= kyc ? kyc.bank_name || '' : '' %>"></label>
+        <label class="field"><span>UPI ID <span class="hint">optional</span></span><input class="input" name="upi" value="<%= kyc ? kyc.upi || '' : '' %>" placeholder="name@bank"></label>
+      </div>
+      <div class="upload-grid">
+        <% [['pan_file', 'PAN card', 'pan'], ['id_file', 'ID proof', 'id'], ['bank_file', 'Cancelled cheque / passbook', 'bank']].forEach(function (f) { %>
+        <label class="field"><span><%= f[1] %><% if (kyc && kyc[f[0]]) { %> <a class="hint" href="/files/kyc/<%= user.id %>/<%= f[2] %>" target="_blank" rel="noopener">view current</a><% } %></span><input class="input" type="file" name="<%= f[0] %>" accept=".pdf,.jpg,.jpeg,.png,.webp"<%= kyc && kyc[f[0]] ? '' : ' required' %>></label>
+        <% }) %>
+      </div>
+      <p class="muted small">For Aadhaar, upload a <b>masked</b> copy (only the last 4 digits visible). Files up to 6 MB.</p>
+      <button class="btn btn-primary" type="submit"><%- icon('shield') %><%= kyc ? 'Update KYC' : 'Submit KYC' %></button>
+    </form>
+
+    <div class="card" id="exit">
+      <h3>Leaving VINC</h3>
+      <% if (exit) { %>
+        <p class="notice warn"><%- icon('door') %><span>Exit requested for <b><%= U.fmtDate(exit.last_day) %></b>. You can keep working until then. The admin will clear your exit and settle your points.</span></p>
+        <form method="post" action="/app/exit/withdraw"><%- csrfField() %><button class="btn btn-soft btn-sm" type="submit">Withdraw my exit request</button></form>
+      <% } else if (['active','onboarding'].includes(user.status)) { %>
+      <details>
+        <summary class="btn btn-danger btn-sm">Start the exit procedure</summary>
+        <form method="post" action="/app/exit" style="margin-top:14px">
+          <%- csrfField() %>
+          <label class="field"><span>Why are you leaving?</span><select class="input" name="reason_type" required><option value="">Choose one</option><% ['Studies or exams', 'Took up another job', 'Moving to another city', 'Not the right fit for me', 'Earnings were lower than I hoped', 'Personal reasons', 'Other'].forEach(function (r) { %><option><%= r %></option><% }) %></select></label>
+          <label class="field"><span>Anything you'd like to tell us? <span class="hint">optional</span></span><textarea class="input" name="reason" rows="2"></textarea></label>
+          <label class="field"><span>Last working day</span><input class="input" type="date" name="last_day" min="<%= U.today() %>" max="<%= U.addDays(U.today(), 60) %>" value="<%= U.addDays(U.today(), 15) %>" required></label>
+          <label class="field"><span>Handover notes for open schools</span><textarea class="input" name="handover" rows="4" placeholder="Status and next step for each open school"><%= open.map((s) => `${s.name} (${s.stage}): `).join('\n') %></textarea></label>
+          <div class="declaration">
+            <p class="small"><b>Exit declaration.</b> I confirm that I have handed over all school contacts and documents to VINC through this portal, that I will not represent VINC or contact its schools on VINC's behalf after my last working day, and that I will keep VINC's information confidential.</p>
+            <label class="check"><input type="checkbox" name="declare" required> I agree to this declaration.</label>
+            <label class="field" style="margin-top:10px"><span>Type your full name to sign: <%= user.name %></span><input class="input" name="declaration_name" required></label>
+          </div>
+          <button class="btn btn-danger" type="submit" data-confirm="Send your exit request?">Send exit request</button>
+        </form>
+      </details>
+      <p class="muted small">Your approved points are paid in a final settlement once the admin clears your exit.</p>
+      <% } %>
+    </div>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

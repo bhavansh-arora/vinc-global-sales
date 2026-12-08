@@ -1,0 +1,21 @@
+<%- include('../partials/app-start', { title, subtitle: 'Application status' }) %>
+<section class="hello">
+  <p class="label">Application received</p>
+  <h2>Thanks, <%= user.name.split(' ')[0] %>! We're reviewing your application.</h2>
+  <p>The VINC team reads every application, usually within two working days. When you're approved you'll get your VINC ID and your district, and this page turns into your onboarding checklist.</p>
+</section>
+<div class="grid grid-3">
+  <div class="card stat-tile"><div class="stat"><span class="k">Applied on</span><span class="v"><%= U.fmtDate(user.created_at) %></span></div></div>
+  <div class="card stat-tile" style="--c:var(--teal)"><div class="stat"><span class="k">District you asked for</span><span class="v"><%= pref ? pref.name : 'Open to suggestions' %></span></div></div>
+  <div class="card stat-tile" style="--c:var(--plum)"><div class="stat"><span class="k">Status</span><span class="v">In review</span></div></div>
+</div>
+<div class="card">
+  <h3>While you wait</h3>
+  <ul class="checklist">
+    <li><span class="ck"><%- icon('book') %></span><div><b>Read up on VINC</b><p class="muted small">Browse <a href="https://lms.vinc-lab.com" rel="noopener">lms.vinc-lab.com</a> and <a href="https://vinc-lab.com" rel="noopener">vinc-lab.com</a>: you'll be showing them to principals.</p></div></li>
+    <li><span class="ck"><%- icon('school') %></span><div><b>List schools you know</b><p class="muted small">CBSE schools near you with Grades 6–8 are your first prospects.</p></div></li>
+    <li><span class="ck"><%- icon('shield') %></span><div><b>Keep your PAN and bank details handy</b><p class="muted small">You'll need them for your first payout.</p></div></li>
+  </ul>
+  <p class="muted small">Questions? Write to <a href="mailto:<%= settings.support_email %>"><%= settings.support_email %></a>.</p>
+</div>
+<%- include('../partials/app-end') %>

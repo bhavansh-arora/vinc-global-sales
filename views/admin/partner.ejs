@@ -1,0 +1,126 @@
+<%- include('../partials/app-start', { title, subtitle: `${u.vinc_id || 'Applicant'} · ${STATUS_LABELS[u.status]}` }) %>
+<div class="school-head card">
+  <div class="lv-row">
+    <span class="avatar"><%= U.initials(u.name) %></span>
+    <div><h2 style="margin:0;font-size:1.5rem"><%= u.name %></h2><p class="muted small"><%= u.email %> · <%= u.phone || '—' %> · <%= u.city || '—' %></p></div>
+  </div>
+  <div class="btn-row"><%- statusChip(u.status) %><% if (u.certified_at) { %><span class="chip ok"><%- icon('shield') %>Certified</span><% } %><% if (u.vinc_id && u.status !== 'applied') { %><span class="chip"><%- icon('star') %><%= level.level.name %></span><% } %></div>
+</div>
+
+<% if (u.status === 'applied') { %>
+<div class="two-col">
+  <div class="card">
+    <h3>Application</h3>
+    <dl class="kv">
+      <dt>Applied</dt><dd><%= U.fmtDateTime(u.created_at) %></dd>
+      <dt>Occupation</dt><dd><%= u.occupation %><%= u.college ? ` · ${u.college}` : '' %></dd>
+      <dt>District wanted</dt><dd><%= preferred ? `${preferred.name}${preferred.exec_id ? ' (now taken)' : ''}` : 'Open to suggestions' %></dd>
+      <% if (referrer) { %><dt>Referred by</dt><dd><a href="/admin/partners/<%= referrer.id %>"><%= referrer.name %></a> <span class="mono small"><%= referrer.vinc_id %></span></dd><% } %>
+    </dl>
+    <% if (u.about) { %><p class="feedback">“<%= u.about %>”</p><% } %>
+  </div>
+  <div class="stack">
+    <form class="card" method="post" action="/admin/partners/<%= u.id %>/approve">
+      <%- csrfField() %>
+      <h3>Approve &amp; assign a district</h3>
+      <p class="muted small">Approving issues a VINC ID. The partner then signs the agreement and completes training.</p>
+      <% if (!freeDistricts.length) { %><p class="notice warn">No free districts. Add one under Districts first.</p><% } %>
+      <div class="check-list scroll">
+        <% let st = null; freeDistricts.forEach(function (d) { if (d.state !== st) { st = d.state; %><p class="label" style="margin:8px 0 4px"><%= st %></p><% } %>
+        <label class="check"><input type="checkbox" name="districts" value="<%= d.id %>"<%= preferred && preferred.id === d.id ? ' checked' : '' %>> <%= d.name %></label>
+        <% }) %>
+      </div>
+      <button class="btn btn-primary" type="submit"<%= freeDistricts.length ? '' : ' disabled' %>><%- icon('check') %>Approve</button>
+    </form>
+    <form class="card" method="post" action="/admin/partners/<%= u.id %>/reject">
+      <%- csrfField() %>
+      <h3>Not now</h3>
+      <label class="field"><span>Private note <span class="hint">optional, not shown to the applicant</span></span><input class="input" name="note"></label>
+      <button class="btn btn-danger btn-sm" type="submit" data-confirm="Mark this application as not selected?">Not selected</button>
+    </form>
+  </div>
+</div>
+<% } else { %>
+
+<div class="grid grid-4 kpis">
+  <div class="card stat-tile"><div class="stat"><span class="k">Wallet</span><span class="v"><%= U.num(balance) %> pts</span><span class="s">Lifetime <%= U.num(lifetime) %> pts</span></div></div>
+  <div class="card stat-tile" style="--c:var(--teal)"><div class="stat"><span class="k">This month</span><span class="v"><%= U.num(month.points) %> pts</span><span class="s"><%= month.visits %> visits · <%= month.deals %> deals</span></div></div>
+  <div class="card stat-tile" style="--c:var(--olive)"><div class="stat"><span class="k">Targets</span><span class="v"><%= month.visits %>/<%= targets.visits %></span><span class="s">visits · <%= month.deals %>/<%= targets.deals %> deals</span></div></div>
+  <div class="card stat-tile" style="--c:var(--plum)"><div class="stat"><span class="k">Streak</span><span class="v"><%= streak %> days</span><span class="s">Level <%= level.level.name %> (×<%= level.level.mult %>)</span></div></div>
+</div>
+
+<div class="two-col wide-left">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h3>Recent visits</h3><a class="btn btn-soft btn-sm" href="/admin/activity?partner=<%= u.id %>&from=<%= U.addDays(U.today(), -89) %>">All activity</a></div>
+      <% if (!visits.length) { %><p class="empty">No visits yet.</p><% } %>
+      <ul class="rows">
+        <% visits.forEach(function (v) { %><li class="<%= v.status !== 'ok' ? 'rejected' : '' %>"><div><a href="/admin/schools/<%= v.school_id %>"><b><%= v.school %></b></a><p class="muted small"><%= U.fmtDate(v.visit_date) %> · <%= v.type_label %> · interest <%= v.interest %>/5</p><p class="small">“<%= v.feedback.length > 160 ? v.feedback.slice(0, 160) + '…' : v.feedback %>”</p></div><span class="pts <%= v.status !== 'ok' ? 'void' : '' %>"><%= v.status === 'ok' ? `+${v.points}` : 'Rejected' %></span></li><% }) %>
+      </ul>
+    </div>
+    <div class="card" id="ledger">
+      <h3>Points ledger</h3>
+      <form method="post" action="/admin/partners/<%= u.id %>/adjust" class="form-row adjust">
+        <%- csrfField() %>
+        <label class="field"><span>Adjust points</span><input class="input" type="number" name="points" placeholder="+200 or -50"></label>
+        <label class="field"><span>Reason (partner sees it)</span><input class="input" name="note" placeholder="Bonus for the Kaushal Mela stall"></label>
+        <div class="field"><span>&nbsp;</span><button class="btn btn-soft" type="submit">Apply</button></div>
+      </form>
+      <div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>What</th><th class="num">Points</th></tr></thead><tbody>
+        <% ledger.forEach(function (l) { %><tr class="<%= l.status === 'void' ? 'void-row' : '' %>"><td class="small"><%= U.fmtDate(l.created_at) %></td><td><span class="chip"><%= KIND_LABELS[l.kind] || l.kind %></span> <span class="small"><%= l.note || '' %></span></td><td class="num <%= l.points < 0 ? 'down' : 'up' %>"><%= l.points > 0 ? '+' : '' %><%= U.num(l.points) %></td></tr><% }) %>
+      </tbody></table></div>
+    </div>
+    <% if (deals.length) { %>
+    <div class="card"><h3>Deals</h3><ul class="rows"><% deals.forEach(function (d) { %><li><div><b><%= d.school %></b><p class="muted small"><%= d.product %> · <%= d.amount ? U.inr(d.amount) : `Qty ${d.quantity}` %> · <%= U.fmtDate(d.created_at) %></p></div><div class="right"><%- statusChip(d.status) %><% if (d.points) { %><span class="pts">+<%= U.num(d.points) %></span><% } %></div></li><% }) %></ul></div>
+    <% } %>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h3>Onboarding</h3>
+      <ol class="checklist"><% ob.steps.forEach(function (s, i) { %><li class="<%= s.done ? 'done' : '' %>"><span class="ck"><%- s.done ? icon('check') : (i + 1) %></span><div><b><%= s.label %></b><p class="muted small"><%= s.note %></p></div></li><% }) %></ol>
+      <% signatures.forEach(function (s) { %><p class="small"><a href="/files/signed/<%= s.id %>"><%- icon('download') %> <%= s.title %> v<%= s.version %></a> · signed <%= U.fmtDate(s.signed_at) %> from <%= s.ip %></p><% }) %>
+      <% if (ob.kyc) { %><a class="btn btn-soft btn-sm" href="/admin/kyc/<%= u.id %>">Open KYC</a><% } %>
+    </div>
+    <form class="card" id="districts" method="post" action="/admin/partners/<%= u.id %>/districts">
+      <%- csrfField() %>
+      <h3>Districts</h3>
+      <% districts.forEach(function (d) { %><label class="check"><input type="checkbox" name="remove" value="<%= d.id %>"> Free <b><%= d.name %></b></label><br><% }) %>
+      <% if (!districts.length) { %><p class="muted small">No district assigned.</p><% } %>
+      <label class="field" style="margin-top:10px"><span>Add a district</span><select class="input" name="add"><option value="">Choose…</option><% freeDistricts.forEach(function (d) { %><option value="<%= d.id %>"><%= d.name %> · <%= d.state %></option><% }) %></select></label>
+      <button class="btn btn-soft btn-sm" type="submit">Update districts</button>
+    </form>
+    <form class="card" id="targets" method="post" action="/admin/partners/<%= u.id %>/targets">
+      <%- csrfField() %>
+      <h3>Targets for <%= U.monthLabel(per) %></h3>
+      <input type="hidden" name="period" value="<%= per %>">
+      <div class="form-row"><label class="field"><span>Visits</span><input class="input" type="number" min="0" name="visits" value="<%= targets.visits %>"></label><label class="field"><span>Deals</span><input class="input" type="number" min="0" name="deals" value="<%= targets.deals %>"></label></div>
+      <button class="btn btn-soft btn-sm" type="submit">Save targets</button>
+    </form>
+    <form class="card" method="post" action="/admin/partners/<%= u.id %>/edit">
+      <%- csrfField() %>
+      <h3>Account</h3>
+      <label class="field"><span>Name</span><input class="input" name="name" value="<%= u.name %>"></label>
+      <label class="field"><span>Email</span><input class="input" type="email" name="email" value="<%= u.email %>"></label>
+      <label class="field"><span>Phone</span><input class="input" name="phone" value="<%= u.phone || '' %>"></label>
+      <div class="btn-row"><button class="btn btn-soft btn-sm" type="submit">Save</button></div>
+    </form>
+    <div class="card" id="offboard">
+      <h3>Access</h3>
+      <form method="post" action="/admin/partners/<%= u.id %>/password" style="margin-bottom:10px"><%- csrfField() %><button class="btn btn-soft btn-sm" type="submit" data-confirm="Reset this partner's password? They will be logged out.">Reset password</button></form>
+      <% if (['onboarding','active','exit_requested'].includes(u.status)) { %>
+      <details><summary class="btn btn-soft btn-sm">Suspend</summary><form method="post" action="/admin/partners/<%= u.id %>/suspend"><%- csrfField() %><input class="input" name="note" placeholder="Reason" required><button class="btn btn-danger btn-sm" type="submit" style="margin-top:8px">Suspend now</button></form></details>
+      <% } %>
+      <% if (['suspended','rejected'].includes(u.status)) { %><form method="post" action="/admin/partners/<%= u.id %>/reactivate"><%- csrfField() %><button class="btn btn-teal btn-sm" type="submit">Reactivate</button></form><% } %>
+      <% if (['onboarding','active','suspended','exit_requested'].includes(u.status)) { %>
+      <details style="margin-top:10px"><summary class="btn btn-danger btn-sm">End engagement</summary>
+        <form method="post" action="/admin/partners/<%= u.id %>/offboard"><%- csrfField() %>
+          <p class="small muted">Frees their districts, creates a final settlement for <b><%= U.num(balance) %> points</b> and closes their access.</p>
+          <input class="input" name="note" placeholder="Reason" required><button class="btn btn-danger btn-sm" type="submit" style="margin-top:8px" data-confirm="End this partner's engagement now?">End engagement</button></form></details>
+      <% } %>
+      <% if (exits.length) { %><p class="small muted" style="margin-top:10px">Exit: <%= exits[0].reason_type %> · <%= exits[0].status %> · last day <%= U.fmtDate(exits[0].last_day) %></p><% } %>
+    </div>
+    <% if (referrals.length) { %><div class="card"><h3>Referred</h3><ul class="rows"><% referrals.forEach(function (r) { %><li><a href="/admin/partners/<%= r.id %>"><%= r.name %></a><%- statusChip(r.status) %></li><% }) %></ul></div><% } %>
+  </div>
+</div>
+<% } %>
+<%- include('../partials/app-end') %>

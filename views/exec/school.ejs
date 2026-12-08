@@ -1,0 +1,68 @@
+<%- include('../partials/app-start', { title, subtitle: `${s.district_name}${s.locality ? ' · ' + s.locality : ''}` }) %>
+<div class="school-head card">
+  <div>
+    <div class="btn-row"><%- stageChip(s.stage) %><% if (s.board) { %><span class="chip"><%= s.board %></span><% } %><% if (s.students_6_8) { %><span class="chip"><%= U.num(s.students_6_8) %> students in Grades 6–8</span><% } %></div>
+    <p class="small" style="margin-top:10px"><%- icon('user') %> <b><%= s.contact_name || 'No contact yet' %></b><%= s.contact_role ? ` · ${s.contact_role}` : '' %> <% if (s.contact_phone) { %>· <a href="tel:<%= s.contact_phone.replace(/\s/g, '') %>"><%= s.contact_phone %></a><% } %> <% if (s.contact_email) { %>· <a href="mailto:<%= s.contact_email %>"><%= s.contact_email %></a><% } %></p>
+  </div>
+  <% if (canWork.ok) { %><div class="btn-row"><a class="btn btn-primary btn-sm" href="/app/visits/new?school=<%= s.id %>"><%- icon('plus') %>Log a visit</a><a class="btn btn-amber btn-sm" href="#deal"><%- icon('deal') %>Record a deal</a></div><% } %>
+</div>
+
+<div class="two-col wide-left">
+  <div class="stack">
+    <div class="card">
+      <h3>Visit history</h3>
+      <% if (!visits.length) { %><p class="empty">No visits yet.</p><% } else { %>
+      <ol class="timeline-v">
+        <% visits.forEach(function (v) { %>
+        <li class="<%= v.status !== 'ok' ? 'rejected' : '' %>">
+          <div class="tv-head"><b><%= v.type_label %></b><span class="muted small"><%= U.fmtDate(v.visit_date) %><%= v.user_id !== user.id ? ` · by ${v.by_name}` : '' %></span><span class="pts <%= v.status !== 'ok' ? 'void' : '' %>"><%= v.status === 'ok' ? `+${v.points}` : 'Rejected' %></span></div>
+          <% if (v.person_met) { %><p class="small muted">Met <%= v.person_met %><%= v.person_role ? ` (${v.person_role})` : '' %></p><% } %>
+          <p class="feedback">“<%= v.feedback %>”</p>
+          <% if (v.objections) { %><p class="small"><b>Concerns:</b> <%= v.objections %></p><% } %>
+          <div class="feed-meta">
+            <span class="chip"><%- icon('star') %>Interest <%= v.interest %>/5</span>
+            <% (v.products || '').split(',').filter(Boolean).forEach(function (pid) { if (productNames[pid]) { %><span class="chip teal"><%= productNames[pid] %></span><% } }) %>
+            <% if (v.next_step) { %><span class="chip"><%- icon('arrow') %><%= v.next_step %><%= v.next_followup ? ` · ${U.fmtDateShort(v.next_followup)}` : '' %></span><% } %>
+          </div>
+        </li>
+        <% }) %>
+      </ol><% } %>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card" id="deal">
+      <h3>Deals</h3>
+      <% deals.forEach(function (d) { %>
+      <div class="deal-row"><div><b><%= d.product %></b><p class="muted small"><%= d.amount ? U.inr(d.amount) : `Qty ${d.quantity}` %> · <%= U.fmtDate(d.created_at) %></p><% if (d.admin_note) { %><p class="small">Admin: <%= d.admin_note %></p><% } %></div>
+        <div class="right"><%- statusChip(d.status, { submitted: 'Awaiting confirmation', confirmed: 'Confirmed', rejected: 'Rejected' }) %><% if (d.status === 'confirmed') { %><span class="pts">+<%= U.num(d.points) %></span><% } %></div></div>
+      <% }) %>
+      <% if (canWork.ok && s.stage !== 'lost') { %>
+      <form method="post" action="/app/schools/<%= s.id %>/deals" enctype="multipart/form-data" class="deal-form" data-deal-form>
+        <%- csrfField() %>
+        <p class="muted small">Has the school signed or paid? Record it here and the admin confirms it.</p>
+        <label class="field"><span>Product</span><select class="input" name="product_id" required data-product>
+          <% products.forEach(function (p) { %><option value="<%= p.id %>" data-mode="<%= p.points_mode %>" data-value="<%= p.points_value %>" data-unit="<%= p.unit_label %>"><%= p.name %></option><% }) %>
+        </select></label>
+        <div class="form-row">
+          <label class="field"><span>Contract value (₹)</span><input class="input" name="amount" inputmode="numeric" placeholder="1,50,000" data-amount></label>
+          <label class="field"><span>Quantity <span class="hint">students / licences</span></span><input class="input" type="number" min="1" value="1" name="quantity" data-qty></label>
+        </div>
+        <label class="field"><span>Notes <span class="hint">optional</span></span><input class="input" name="notes" placeholder="PO number, start date…"></label>
+        <label class="field"><span>Proof <span class="hint">optional · PO, invoice or receipt (PDF/JPG/PNG)</span></span><input class="input" type="file" name="proof" accept=".pdf,.jpg,.jpeg,.png,.webp"></label>
+        <p class="est" data-est data-mult="<%= mult %>" data-rate="<%= settings.point_value %>"></p>
+        <button class="btn btn-amber" type="submit"><%- icon('deal') %>Submit deal</button>
+      </form>
+      <% } %>
+    </div>
+    <details class="card edit-card">
+      <summary><b>Edit school details</b></summary>
+      <form method="post" action="/app/schools/<%= s.id %>" novalidate style="margin-top:14px">
+        <%- csrfField() %>
+        <%- include('school-fields', { school: s }) %>
+        <label class="field"><span>Stage</span><select class="input" name="stage"<%= s.stage === 'won' ? ' disabled' : '' %>><% STAGES.filter((x) => x[0] !== 'won' || s.stage === 'won').forEach(function (x) { %><option value="<%= x[0] %>"<%= s.stage === x[0] ? ' selected' : '' %>><%= x[1] %></option><% }) %></select></label>
+        <button class="btn btn-primary btn-sm" type="submit">Save</button>
+      </form>
+    </details>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

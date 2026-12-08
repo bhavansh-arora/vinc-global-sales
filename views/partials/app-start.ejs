@@ -1,0 +1,68 @@
+<%- include('head', { title, publicPage: false }) %>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<%
+  const isAdmin = user.role === 'admin';
+  let nav = [];
+  if (isAdmin) {
+    nav = [
+      ['', [['/admin', 'Dashboard', 'chart'], ['/admin/activity', 'Activity', 'activity'], ['/admin/partners', 'Partners', 'users', badges.applications], ['/admin/schools', 'Schools', 'school']]],
+      ['Queues', [['/admin/deals', 'Deals', 'deal', badges.deals], ['/admin/payouts', 'Payouts', 'rupee', badges.payouts], ['/admin/kyc', 'KYC', 'shield', badges.kyc], ['/admin/exits', 'Exits', 'door', badges.exits]]],
+      ['Programme', [['/admin/training', 'Training vault', 'book'], ['/admin/agreements', 'Agreements', 'pen'], ['/admin/districts', 'Districts', 'map'], ['/admin/points', 'Products & points', 'box'], ['/admin/announcements', 'Announcements', 'megaphone'], ['/admin/settings', 'Settings', 'settings'], ['/admin/audit', 'Audit log', 'list']]],
+    ];
+  } else {
+    const st = user.status;
+    const working = ['active', 'exit_requested'].includes(st);
+    if (['applied', 'rejected', 'suspended'].includes(st)) nav = [['', [['/app', 'Home', 'home']]]];
+    else if (st === 'exited') nav = [['', [['/app', 'Home', 'home'], ['/app/wallet', 'Wallet', 'wallet'], ['/app/agreement', 'Agreement', 'pen']]]];
+    else nav = [
+      ['', [['/app', 'Home', 'home']].concat(working ? [['/app/visits/new', 'Log a visit', 'plus']] : []).concat([['/app/schools', 'My schools', 'school', me.followupsDue], ['/app/visits', 'My visits', 'list']])],
+      ['Grow', [['/app/training', 'Training', 'book'], ['/app/agreement', 'Agreement', 'pen', me.needsSignature ? 1 : 0], ['/app/leaderboard', 'Leaderboard', 'trophy'], ['/app/refer', 'Refer & earn', 'gift']]],
+      ['Money', [['/app/wallet', 'Wallet', 'wallet'], ['/app/profile', 'Profile & KYC', 'user']]],
+    ];
+  }
+  const home = isAdmin ? '/admin' : '/app';
+  const hrefs = nav.flatMap((g) => g[1].map((n) => n[0]));
+  const current = hrefs.filter((h) => h === home ? (path === home || path === home + '/') : (path === h || path.startsWith(h + '/'))).sort((a, b) => b.length - a.length)[0];
+  const isCurrent = (href) => href === current;
+%>
+<div class="app" id="app">
+  <aside class="side" id="side" aria-label="Main menu">
+    <%- include('brand') %>
+    <% nav.forEach(function (group) { %>
+    <nav aria-label="<%= group[0] || 'Main' %>">
+      <% if (group[0]) { %><p class="side-label"><%= group[0] %></p><% } %>
+      <% group[1].forEach(function (n) { %>
+      <a href="<%= n[0] %>"<% if (isCurrent(n[0])) { %> aria-current="page"<% } %>><%- icon(n[2]) %><span><%= n[1] %></span><span class="badge" data-n="<%= n[3] || 0 %>"><%= n[3] || '' %></span></a>
+      <% }) %>
+    </nav>
+    <% }) %>
+    <div class="side-foot">
+      <div class="me">
+        <span class="avatar<%= isAdmin ? ' teal' : '' %>" aria-hidden="true"><%= U.initials(user.name) %></span>
+        <span class="who"><b><%= user.name %></b><span><%= user.vinc_id || (isAdmin ? 'Admin' : 'Applicant') %></span></span>
+      </div>
+      <form method="post" action="/logout"><%- csrfField() %><button class="btn btn-soft btn-sm" type="submit" style="width:100%"><%- icon('logout') %>Log out</button></form>
+    </div>
+  </aside>
+  <div class="side-scrim" data-nav-close></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-toggle" type="button" data-nav-toggle aria-controls="side" aria-expanded="false" aria-label="Open menu"><%- icon('menu') %></button>
+      <div class="ttl">
+        <h1><%= title %></h1>
+        <% if (typeof subtitle !== 'undefined' && subtitle) { %><p><%= subtitle %></p><% } %>
+      </div>
+      <div class="tools">
+        <% if (!isAdmin && typeof me !== 'undefined' && ['onboarding','active','exit_requested'].includes(user.status)) { %>
+          <a class="pts-pill hide-sm" href="/app/wallet" title="Your wallet"><%- icon('star') %><b><%= U.num(me.balance) %></b> pts</a>
+          <% if (['active','exit_requested'].includes(user.status)) { %><a class="btn btn-primary btn-sm hide-sm" href="/app/visits/new"><%- icon('plus') %>Log a visit</a><% } %>
+        <% } %>
+        <%- include('theme-btn') %>
+      </div>
+    </header>
+    <main class="content" id="content">
+      <%- include('flash') %>
+      <% if (!isAdmin && typeof me !== 'undefined' && me.needsSignature && path !== '/app/agreement') { %>
+      <div class="notice warn"><%- icon('pen') %><div><b>A new partner agreement is ready to sign.</b> Sign it to keep logging visits and to encash points.</div><a class="btn btn-amber btn-sm" href="/app/agreement">Review &amp; sign</a></div>
+      <% } %>

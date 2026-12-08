@@ -1,0 +1,62 @@
+<%- include('../partials/app-start', { title, subtitle: `1 point = ${U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0)} · payouts by the ${settings.payout_day}th of each month` }) %>
+<div class="grid grid-4 kpis">
+  <div class="card stat-tile wallet-hero"><div class="stat"><span class="k">Available to encash</span><span class="v"><%= U.inr(enc.rupees) %></span><span class="s"><%= U.num(enc.balance) %> points</span></div></div>
+  <div class="card stat-tile" style="--c:var(--plum)"><div class="stat"><span class="k">Pending confirmation</span><span class="v"><%= U.num(pending) %> pts</span><span class="s"><%= pendingDeals.length %> deal<%= pendingDeals.length === 1 ? '' : 's' %> with the admin</span></div></div>
+  <div class="card stat-tile" style="--c:var(--teal)"><div class="stat"><span class="k">Earned this month</span><span class="v"><%= U.num(month) %> pts</span><span class="s">Lifetime <%= U.num(lifetime) %> pts</span></div></div>
+  <div class="card stat-tile" style="--c:var(--olive)"><div class="stat"><span class="k">Paid to you</span><span class="v"><%= U.inrPaise(paid) %></span><span class="s">after TDS</span></div></div>
+</div>
+<% if (user.status !== 'exited') { %>
+<div class="card encash-card">
+  <div>
+    <h3>Encash your points</h3>
+    <% if (enc.ok) { %>
+      <p class="muted">Request a payout to your bank account ending <b><%= enc.kyc.account_last4 %></b>. TDS of <%= settings.tds_rate %>% is deducted and shown on your payslip.</p>
+    <% } else { %>
+      <p class="muted"><%= enc.reason %></p>
+      <% if (!enc.kyc || enc.kyc.status !== 'verified') { %><a class="btn btn-soft btn-sm" href="/app/profile#kyc">Complete KYC</a><% } %>
+    <% } %>
+  </div>
+  <% if (enc.ok) { %>
+  <form method="post" action="/app/wallet/encash" class="encash-form" data-encash data-rate="<%= enc.rate %>" data-tds="<%= settings.tds_rate %>">
+    <%- csrfField() %>
+    <label class="field"><span>Points to encash</span><input class="input mono" type="number" name="points" min="<%= Math.ceil(settings.min_encash / enc.rate) %>" max="<%= enc.balance %>" value="<%= enc.balance %>" data-pts></label>
+    <p class="small" data-encash-out></p>
+    <button class="btn btn-amber" type="submit" data-confirm="Request this payout?"><%- icon('rupee') %>Request payout</button>
+  </form>
+  <% } %>
+</div>
+<% } %>
+<div class="two-col wide-left">
+  <div class="card">
+    <div class="card-head"><h3>Points history</h3></div>
+    <% if (months.length > 1) { %><nav class="tabs" aria-label="Month"><% months.slice(0, 12).forEach(function (m) { %><a href="/app/wallet?month=<%= m %>"<%= m === per ? ' aria-current="page"' : '' %>><%= U.monthLabel(m) %></a><% }) %></nav><% } %>
+    <% const kinds = Object.keys(byKind); if (kinds.length) { %><p class="small muted ledger-sum"><b><%= U.num(kinds.reduce(function (a, k) { return a + byKind[k]; }, 0)) %> points</b> earned in <%= U.monthLabel(per) %>: <%= kinds.sort(function (a, b) { return byKind[b] - byKind[a]; }).map(function (k) { return (KIND_LABELS[k] || k) + ' ' + U.num(byKind[k]); }).join(' · ') %></p><% } %>
+    <% if (!ledger.length) { %><p class="empty">No points in <%= U.monthLabel(per) %>.</p><% } else { %>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Date</th><th>What</th><th class="num">Points</th></tr></thead>
+      <tbody><% ledger.forEach(function (l) { %>
+        <tr class="<%= l.status === 'void' ? 'void-row' : '' %>"><td class="small nowrap"><%= U.fmtDateShort(l.created_at) %></td><td><span class="chip"><%= KIND_LABELS[l.kind] || l.kind %></span> <span class="small"><%= l.note || '' %></span><% if (l.status === 'void') { %> <span class="chip bad">Cancelled</span><% } %></td>
+        <td class="num <%= l.points < 0 ? 'down' : 'up' %>"><b><%= l.points > 0 ? '+' : '' %><%= U.num(l.points) %></b></td></tr>
+      <% }) %></tbody>
+    </table></div><% } %>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h3>Payouts</h3>
+      <% if (!payouts.length) { %><p class="empty">No payouts yet.</p><% } else { %>
+      <ul class="rows">
+        <% payouts.forEach(function (p) { %>
+        <li><div><b><%= U.inrPaise(p.net_paise) %></b><p class="muted small"><%= U.num(p.points) %> pts · <%= p.kind === 'final' ? 'Final settlement' : U.monthLabel(p.period) %><%= p.utr ? ` · UTR ${p.utr}` : '' %></p><% if (p.status === 'rejected' && p.admin_note) { %><p class="small">Reason: <%= p.admin_note %></p><% } %></div>
+          <div class="right"><%- statusChip(p.status, { requested: 'Requested', approved: 'Approved', paid: 'Paid', rejected: 'Rejected' }) %><a class="btn btn-ghost btn-xs" href="/app/payslip/<%= p.id %>">Payslip</a></div></li>
+        <% }) %>
+      </ul><% } %>
+    </div>
+    <% if (pendingDeals.length) { %>
+    <div class="card">
+      <h3>Deals awaiting confirmation</h3>
+      <ul class="rows"><% pendingDeals.forEach(function (d) { %><li><div><b><%= d.school %></b><p class="muted small"><%= d.product %> · <%= U.fmtDate(d.created_at) %></p></div></li><% }) %></ul>
+    </div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

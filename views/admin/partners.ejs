@@ -1,0 +1,38 @@
+<%- include('../partials/app-start', { title, subtitle: 'Applications, onboarding, active and past partners' }) %>
+<nav class="tabs" aria-label="Partner status">
+  <% tabs.forEach(function (t) { %><a href="/admin/partners?tab=<%= t[0] %>"<%= tab === t[0] ? ' aria-current="page"' : '' %>><%= t[1] %> <span><%= counts[t[0]] || 0 %></span></a><% }) %>
+</nav>
+<% if (!rows.length) { %><div class="card empty">Nobody here.</div><% } else if (tab === 'applied') { %>
+<div class="grid grid-2">
+  <% rows.forEach(function (u) { %>
+  <article class="card applicant">
+    <div class="card-head"><div><h3><%= u.name %></h3><p class="muted small">Applied <%= U.timeAgo(u.created_at) %> · <%= u.occupation %><%= u.college ? ` · ${u.college}` : '' %></p></div><a class="btn btn-primary btn-sm" href="/admin/partners/<%= u.id %>">Review</a></div>
+    <dl class="kv small">
+      <dt>City</dt><dd><%= u.city %></dd>
+      <dt>Wants</dt><dd><%= u.preferred_district || 'Open to suggestions' %></dd>
+      <dt>Contact</dt><dd><%= u.phone %> · <%= u.email %></dd>
+      <% if (u.referrer) { %><dt>Referred by</dt><dd><%= u.referrer %></dd><% } %>
+    </dl>
+    <% if (u.about) { %><p class="feedback small">“<%= u.about %>”</p><% } %>
+  </article>
+  <% }) %>
+</div>
+<% } else { %>
+<div class="table-wrap"><table class="t">
+  <thead><tr><th>Partner</th><th>District</th><th>Onboarding</th><th class="num">Visits (month)</th><th class="num">Points (month)</th><th>Last visit</th><th>KYC</th></tr></thead>
+  <tbody>
+  <% rows.forEach(function (u) { const t = trained[u.id]; %>
+    <tr>
+      <td><a href="/admin/partners/<%= u.id %>"><b><%= u.name %></b></a><div class="muted small mono"><%= u.vinc_id || '' %></div></td>
+      <td class="small"><%= u.districts || '—' %></td>
+      <td class="small"><span class="chip <%= agreement && signed.has(u.id) ? 'ok' : 'warn' %>"><%- icon('pen') %><%= agreement && signed.has(u.id) ? 'Signed' : 'Unsigned' %></span> <span class="chip <%= t.done ? 'ok' : '' %>"><%- icon('book') %><%= t.passed %>/<%= t.required %></span></td>
+      <td class="num"><%= u.visits_month %></td>
+      <td class="num"><%= U.num(u.points_month) %></td>
+      <td class="small"><%= u.last_visit ? U.fmtDate(u.last_visit) : '—' %></td>
+      <td><%- u.kyc_status ? statusChip(u.kyc_status, { submitted: 'To verify', verified: 'Verified', rejected: 'Returned' }) : '<span class="chip">None</span>' %></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table></div>
+<% } %>
+<%- include('../partials/app-end') %>

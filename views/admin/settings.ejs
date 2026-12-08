@@ -1,0 +1,40 @@
+<%- include('../partials/app-start', { title, subtitle: 'Programme rules, payouts and admin accounts' }) %>
+<div class="two-col wide-left">
+  <form class="card" method="post" action="/admin/settings">
+    <%- csrfField() %>
+    <h3>Programme settings</h3>
+    <div class="settings-grid">
+      <% Object.entries(defs).forEach(function ([k, d]) { if (d[1] === 'json') return; %>
+      <% if (d[1] === 'bool') { %>
+        <label class="check setting"><input type="checkbox" name="<%= k %>"<%= values[k] ? ' checked' : '' %>><span><b><%= d[2] %></b><span class="hint"><%= d[3] %></span></span></label>
+      <% } else { %>
+        <label class="field setting"><span><%= d[2] %> <span class="hint"><%= d[3] %></span></span><input class="input" <%= d[1] === 'number' ? 'type=number step=any min=0' : '' %> name="<%= k %>" value="<%= values[k] %>"></label>
+      <% } %>
+      <% }) %>
+    </div>
+    <button class="btn btn-primary" type="submit">Save settings</button>
+  </form>
+  <div class="stack">
+    <div class="card" id="admins">
+      <h3>Admins</h3>
+      <ul class="rows"><% admins.forEach(function (a) { %><li><div><b><%= a.name %></b><p class="muted small"><%= a.email %> · last login <%= a.last_login_at ? U.timeAgo(a.last_login_at) : 'never' %></p></div></li><% }) %></ul>
+      <form method="post" action="/admin/admins">
+        <%- csrfField() %>
+        <p class="label">Add an admin</p>
+        <label class="field"><span>Name</span><input class="input" name="name" required></label>
+        <label class="field"><span>Email</span><input class="input" type="email" name="email" required></label>
+        <label class="field"><span>Temporary password <span class="hint">10+ characters</span></span><input class="input" type="password" name="password" minlength="10" autocomplete="new-password" required></label>
+        <button class="btn btn-soft btn-sm" type="submit">Add admin</button>
+      </form>
+    </div>
+    <form class="card" id="password" method="post" action="/admin/password">
+      <%- csrfField() %>
+      <h3>Your password</h3>
+      <label class="field"><span>Current</span><input class="input" type="password" name="current" autocomplete="current-password" required></label>
+      <label class="field"><span>New</span><input class="input" type="password" name="password" minlength="10" autocomplete="new-password" required></label>
+      <label class="field"><span>Repeat new</span><input class="input" type="password" name="password2" autocomplete="new-password" required></label>
+      <button class="btn btn-soft btn-sm" type="submit">Change password</button>
+    </form>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

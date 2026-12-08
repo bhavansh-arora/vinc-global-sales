@@ -1,0 +1,8 @@
+<%- include('../partials/app-start', { title, subtitle: 'The last 300 actions in the portal' }) %>
+<div class="table-wrap"><table class="t">
+  <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th><th>IP</th></tr></thead>
+  <tbody><% rows.forEach(function (a) { %><tr><td class="small"><%= U.fmtDateTime(a.created_at) %></td><td class="small"><%= a.actor || '—' %></td><td><span class="chip mono"><%= a.action %></span></td>
+    <td class="small"><% if (a.target_type === 'user' && a.target_id) { %><a href="/admin/partners/<%= a.target_id %>">user #<%= a.target_id %></a><% } else if (a.target_type) { %><%= a.target_type %> #<%= a.target_id %><% } %></td>
+    <td class="small"><%= a.detail || '' %></td><td class="small mono"><%= a.ip || '' %></td></tr><% }) %></tbody>
+</table></div>
+<%- include('../partials/app-end') %>

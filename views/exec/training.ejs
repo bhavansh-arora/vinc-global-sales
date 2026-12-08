@@ -1,0 +1,29 @@
+<%- include('../partials/app-start', { title, subtitle: 'The document vault: read, pass the quiz, get certified' }) %>
+<% const pct = t.required ? Math.round(t.passed / t.required * 100) : 0; %>
+<section class="hello">
+  <div class="hello-row">
+    <div>
+      <p class="label"><%= certified ? 'VINC Certified' : 'Self-training' %></p>
+      <h2><%= certified ? 'You are VINC Certified.' : t.required ? `${t.passed} of ${t.required} modules passed` : 'Training is on its way' %></h2>
+      <p><%= certified ? 'Keep an eye out for new modules: the team adds them as VINC grows.' : `Read each module, mark it read, then pass its quiz (${settings.pass_mark}% to pass). Finish them all for a +${settings.certification_bonus} point welcome bonus.` %></p>
+    </div>
+    <div class="hello-side">
+      <div class="ring" style="--p:<%= pct %>"><b><%= pct %>%</b><span>done</span></div>
+      <% if (certified) { %><a class="btn btn-amber btn-sm" href="/app/certificate"><%- icon('download') %>Certificate</a><% } %>
+    </div>
+  </div>
+</section>
+<% if (!t.mods.length) { %><div class="card empty">The admin hasn't published any training yet. Check back soon.</div><% } %>
+<div class="grid grid-2">
+  <% t.mods.forEach(function (m, i) { const state = m.passed_at ? 'passed' : m.read_at ? 'quiz' : m.opened_at ? 'reading' : 'new'; %>
+  <a class="card module-card <%= state %>" href="/app/training/<%= m.id %>">
+    <div class="mc-top"><span class="mc-ic"><%- icon(m.kind === 'video' ? 'play' : m.kind === 'article' ? 'book' : m.kind === 'link' ? 'link' : 'file') %></span>
+      <span class="chip <%= state === 'passed' ? 'ok' : state === 'quiz' ? 'warn' : state === 'reading' ? 'teal' : '' %>"><%= state === 'passed' ? 'Passed' : state === 'quiz' ? 'Quiz next' : state === 'reading' ? 'In progress' : 'Not started' %></span></div>
+    <p class="label"><%= m.category || 'Module' %> · <%= m.minutes %> min<%= m.required ? '' : ' · optional' %></p>
+    <h3><%= i + 1 %>. <%= m.title %></h3>
+    <p class="muted small"><%= m.summary %></p>
+    <% if (m.qcount) { %><p class="small mono"><%= m.qcount %> question quiz<%= m.best_score != null ? ` · best ${m.best_score}%` : '' %></p><% } %>
+  </a>
+  <% }) %>
+</div>
+<%- include('../partials/app-end') %>

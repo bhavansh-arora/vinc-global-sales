@@ -1,0 +1,7 @@
+<%- include('../partials/app-start', { title, subtitle: 'New schools earn +' + settings.new_lead_points + ' points' }) %>
+<form method="post" action="/app/schools" class="card narrow" novalidate>
+  <%- csrfField() %>
+  <%- include('school-fields') %>
+  <div class="btn-row"><button class="btn btn-primary" type="submit">Add school</button><a class="btn btn-ghost" href="/app/schools">Cancel</a></div>
+</form>
+<%- include('../partials/app-end') %>

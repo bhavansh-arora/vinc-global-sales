@@ -1,0 +1,237 @@
+'use strict';
+// The whole journey through HTTP: apply, approval, e-signature, training, a visit,
+// admin review, plus CSRF and access checks.
+const { start, client } = require('./helpers');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const db = require('../src/db');
+const pdf = require('../src/pdf');
+const up = require('../src/uploads');
+const P = require('../src/programme');
+const U = require('../src/util');
+const { createAdmin } = require('../scripts/create-admin');
+const { signaturePng } = require('../src/png');
+
+let srv;
+let admin;
+let partner;
+const ADMIN = { email: 'admin@example.com', password: 'admin-password-1' };
+const PARTNER = { name: 'Asha Kumar', email: 'asha@example.com', password: 'partner-pass-1' };
+const userId = () => db.prepare('SELECT id FROM users WHERE email = ?').get(PARTNER.email).id;
+const userRow = () => db.prepare('SELECT * FROM users WHERE email = ?').get(PARTNER.email);
+
+test.before(async () => {
+  srv = await start();
+  createAdmin(ADMIN.email, ADMIN.password, 'Test Admin');
+  admin = client(srv.base);
+  partner = client(srv.base);
+});
+test.after(() => srv.close());
+
+test('public pages load and private ones ask for a login', async () => {
+  const anon = client(srv.base);
+  for (const p of ['/', '/apply', '/login', '/healthz']) assert.equal((await anon.get(p)).status, 200, p);
+  assert.equal((await anon.get('/no-such-page')).status, 404);
+  const res = await anon.get('/admin');
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get('location'), /^\/login\?next=/);
+});
+
+test('security headers: strict CSP with no inline scripts', async () => {
+  const res = await client(srv.base).get('/');
+  const csp = res.headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self'/);
+  assert.doesNotMatch(csp, /script-src[^;]*unsafe-inline/);
+  assert.equal(res.headers.get('x-powered-by'), null);
+});
+
+test('a form posted without a CSRF token is refused', async () => {
+  const res = await client(srv.base).post('/login', { login: ADMIN.email, password: ADMIN.password }, { csrf: false });
+  assert.equal(res.status, 403);
+});
+
+test('the admin uploads and activates an agreement', async () => {
+  await admin.login(ADMIN.email, ADMIN.password);
+  const buf = await pdf.sampleAgreement();
+  const res = await admin.upload('/admin/agreements', { title: 'Partner Agreement', version: '1.0', activate: 'on' },
+    { file: { buf, name: 'agreement.pdf', type: 'application/pdf' } });
+  assert.equal(res.status, 302);
+  const a = P.currentAgreement();
+  assert.ok(a, 'an active agreement exists');
+  assert.equal(a.pages, 1);
+});
+
+test('someone applies and waits for approval', async () => {
+  const district = db.prepare("SELECT id FROM districts WHERE name = 'Mysuru'").get().id;
+  const res = await partner.post('/apply', {
+    name: PARTNER.name, email: PARTNER.email, phone: '90000 12345', city: 'Mysuru', district, occupation: 'Student',
+    password: PARTNER.password, password2: PARTNER.password, adult: 'on', consent: 'on',
+  });
+  assert.equal(res.status, 302);
+  assert.equal(userRow().status, 'applied');
+  assert.match(await partner.html('/app'), /application/i);
+  const blocked = await partner.get('/app/wallet');
+  assert.equal(blocked.status, 302, 'applicants cannot open the working pages');
+});
+
+test('a partner cannot open admin pages', async () => {
+  assert.equal((await partner.get('/admin')).status, 403);
+  assert.equal((await partner.get('/admin/kyc')).status, 403);
+});
+
+test('the admin approves with a district and a VINC ID is issued', async () => {
+  const district = db.prepare("SELECT id FROM districts WHERE name = 'Mysuru'").get().id;
+  const res = await admin.post(`/admin/partners/${userId()}/approve`, { districts: district }, { from: `/admin/partners/${userId()}` });
+  assert.equal(res.status, 302);
+  const u = userRow();
+  assert.equal(u.status, 'onboarding');
+  assert.match(u.vinc_id, /^VG-SAL-/);
+  assert.equal(db.prepare('SELECT exec_id FROM districts WHERE id = ?').get(district).exec_id, u.id);
+  assert.equal((await partner.get('/app/visits/new')).status, 302, 'no visits before onboarding is done');
+});
+
+test('signing needs the exact name and a drawn signature, then stamps a signed copy', async () => {
+  const sig = `data:image/png;base64,${signaturePng(PARTNER.name).toString('base64')}`;
+  const wrong = await partner.post('/app/agreement/sign', { agree: 'on', typed_name: 'Someone Else', signature: sig }, { from: '/app/agreement' });
+  assert.equal(wrong.status, 400);
+  const empty = await partner.post('/app/agreement/sign', { agree: 'on', typed_name: PARTNER.name, signature: '' }, { from: '/app/agreement' });
+  assert.equal(empty.status, 400);
+  const ok = await partner.post('/app/agreement/sign', { agree: 'on', typed_name: PARTNER.name.toLowerCase(), signature: sig }, { from: '/app/agreement' });
+  assert.equal(ok.status, 302);
+  const s = db.prepare('SELECT * FROM signatures WHERE user_id = ?').get(userId());
+  assert.ok(s);
+  assert.equal(s.doc_sha256, P.currentAgreement().sha256);
+  const signed = fs.readFileSync(up.abs(s.signed_file));
+  assert.equal((await pdf.inspect(up.abs(s.signed_file))).pages, 2, 'original page plus the certificate page');
+  assert.ok(signed.length > 1000);
+  const dl = await partner.get(`/files/signed/${s.id}`);
+  assert.equal(dl.status, 200);
+  assert.equal(dl.headers.get('content-type'), 'application/pdf');
+  assert.equal((await client(srv.base).get(`/files/signed/${s.id}`)).status, 302, 'files need a login');
+});
+
+test('passing every module certifies the partner and activates the account', async () => {
+  const mods = db.prepare('SELECT id FROM modules WHERE active = 1 AND required = 1').all();
+  const first = mods[0].id;
+  const qs = db.prepare('SELECT id, answer FROM questions WHERE module_id = ?').all(first);
+  await partner.get(`/app/training/${first}`);
+  await partner.post(`/app/training/${first}/read`, {}, { from: `/app/training/${first}` });
+  const wrongAnswers = Object.fromEntries(qs.map((q) => [`q${q.id}`, String((q.answer + 1) % 4)]));
+  await partner.post(`/app/training/${first}/quiz`, wrongAnswers, { from: `/app/training/${first}` });
+  assert.equal(db.prepare('SELECT passed_at FROM progress WHERE user_id = ? AND module_id = ?').get(userId(), first).passed_at, null);
+
+  for (const { id } of mods) {
+    await partner.get(`/app/training/${id}`);
+    await partner.post(`/app/training/${id}/read`, {}, { from: `/app/training/${id}` });
+    const answers = Object.fromEntries(db.prepare('SELECT id, answer FROM questions WHERE module_id = ?').all(id).map((q) => [`q${q.id}`, String(q.answer)]));
+    await partner.post(`/app/training/${id}/quiz`, answers, { from: `/app/training/${id}` });
+  }
+  const u = userRow();
+  assert.ok(u.certified_at, 'certified');
+  assert.equal(u.status, 'active');
+  assert.equal(P.balance(u.id), 250, 'certification bonus');
+  assert.equal((await partner.get('/app/certificate')).status, 200);
+});
+
+test('logging a visit to a new school earns visit and lead points; duplicates are caught', async () => {
+  const district = db.prepare("SELECT id FROM districts WHERE name = 'Mysuru'").get().id;
+  const form = {
+    school_id: 'new', ns_name: "St. Joseph's High School", ns_district: district, ns_board: 'CBSE', visit_date: U.today(), // India time, as the server checks
+    visit_type: 'first_visit', person_met: 'Mrs. Rao', person_role: 'Principal', interest: '4', sentiment: 'positive',
+    feedback: 'Principal wants a demo for the Grade 7 teachers next week.', next_step: 'Book the demo',
+  };
+  const res = await partner.post('/app/visits', form, { from: '/app/visits/new' });
+  assert.equal(res.status, 302);
+  const v = db.prepare('SELECT * FROM visits WHERE user_id = ?').get(userId());
+  assert.equal(v.points, 50);
+  assert.equal(P.balance(userId()), 250 + 50 + 10);
+  const dup = await partner.post('/app/visits', { ...form, ns_name: 'st josephs high school' }, { from: '/app/visits/new' });
+  assert.equal(dup.status, 400, 'the same school cannot be added twice');
+});
+
+test('partners only see their own schools and files', async () => {
+  const other = db.prepare("SELECT id FROM districts WHERE name = 'Udupi'").get().id;
+  const sid = db.prepare("INSERT INTO schools (district_id, name, name_key) VALUES (?, 'Elsewhere School', 'elsewhere school')").run(other).lastInsertRowid;
+  const res = await partner.get(`/app/schools/${sid}`);
+  assert.notEqual(res.status, 200);
+  assert.notEqual((await partner.get('/files/kyc/1/pan')).status, 200);
+});
+
+test('the admin rejects a visit and its points are voided', async () => {
+  const v = db.prepare('SELECT * FROM visits WHERE user_id = ?').get(userId());
+  const res = await admin.post(`/admin/visits/${v.id}/reject`, { note: 'Duplicate entry' }, { from: '/admin/activity' });
+  assert.equal(res.status, 302);
+  assert.equal(db.prepare('SELECT status FROM visits WHERE id = ?').get(v.id).status, 'rejected');
+  assert.equal(P.balance(userId()), 250 + 10);
+});
+
+test('every partner page renders', async () => {
+  const pages = ['/app', '/app/visits/new', '/app/visits', '/app/schools', '/app/training', '/app/agreement', '/app/wallet', '/app/leaderboard', '/app/refer', '/app/profile'];
+  for (const p of pages) assert.equal((await partner.get(p)).status, 200, p);
+});
+
+test('KYC, encashment and payout: TDS on the payslip, UTR recorded', async () => {
+  const scan = { buf: signaturePng('scan'), name: 'scan.png', type: 'image/png' };
+  const kyc = await partner.upload('/app/kyc', {
+    legal_name: 'ASHA KUMAR', pan: 'ABCPK1234L', account_name: 'ASHA KUMAR', account: '123456789012', account2: '123456789012',
+    ifsc: 'SBIN0001234', bank_name: 'State Bank of India', id_type: 'Voter ID',
+  }, { pan_file: scan, id_file: scan, bank_file: scan }, { from: '/app/profile' });
+  assert.equal(kyc.status, 302);
+  const k = P.kycOf(userId());
+  assert.equal(k.status, 'submitted');
+  assert.equal(k.pan_mask, 'ABCXX12XXL');
+  assert.notEqual(k.pan_enc, 'ABCPK1234L', 'PAN is stored encrypted');
+  assert.equal(U.decrypt(k.account_enc), '123456789012');
+  assert.equal((await partner.get(`/files/kyc/${userId()}/pan`)).status, 200, 'partners can open their own scans');
+  assert.equal((await admin.get(`/files/kyc/${userId()}/pan`)).status, 200, 'admins can open them');
+  assert.notEqual((await client(srv.base).get(`/files/kyc/${userId()}/pan`)).status, 200, 'nobody else can');
+
+  const early = await partner.post('/app/wallet/encash', { points: '260' }, { from: '/app/wallet' });
+  assert.equal(early.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM payouts').get().c, 0, 'no payout before KYC is verified');
+
+  assert.equal((await admin.post(`/admin/kyc/${userId()}/verify`, {}, { from: `/admin/kyc/${userId()}` })).status, 302);
+  assert.equal(P.kycOf(userId()).status, 'verified');
+  P.credit(userId(), 1000, 'adjustment', { note: 'Test top-up' });
+
+  const req = await partner.post('/app/wallet/encash', { points: '1000' }, { from: '/app/wallet' });
+  assert.equal(req.status, 302);
+  const p = db.prepare('SELECT * FROM payouts WHERE user_id = ?').get(userId());
+  assert.equal(p.status, 'requested');
+  assert.equal(p.net_paise, 100000 - 2000);
+  assert.equal(p.account_last4, '9012');
+  assert.equal(P.balance(userId()), 260);
+
+  await admin.post(`/admin/payouts/${p.id}/approve`, {}, { from: '/admin/payouts' });
+  await admin.post(`/admin/payouts/${p.id}/paid`, { utr: 'utr123456789' }, { from: '/admin/payouts' });
+  const paid = db.prepare('SELECT * FROM payouts WHERE id = ?').get(p.id);
+  assert.equal(paid.status, 'paid');
+  assert.equal(paid.utr, 'UTR123456789');
+  const slip = await partner.html(`/app/payslip/${p.id}`);
+  assert.match(slip, /UTR123456789/);
+  assert.match(slip, /980/);
+});
+
+test('exit: request, admin clearance, final settlement and the district is freed', async () => {
+  const lastDay = U.addDays(U.today(), 10);
+  const res = await partner.post('/app/exit', { reason_type: 'Studies or exams', last_day: lastDay, declare: 'on', declaration_name: PARTNER.name, handover: 'All leads are in the portal.' }, { from: '/app/profile' });
+  assert.equal(res.status, 302);
+  assert.equal(userRow().status, 'exit_requested');
+  const ex = db.prepare("SELECT * FROM exits WHERE user_id = ? AND status = 'requested'").get(userId());
+  assert.ok(ex);
+  await admin.post(`/admin/exits/${ex.id}/clear`, { note: 'Handover checked' }, { from: '/admin/exits' });
+  const u = userRow();
+  assert.equal(u.status, 'exited');
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM districts WHERE exec_id = ?').get(u.id).c, 0);
+  const fin = db.prepare("SELECT * FROM payouts WHERE user_id = ? AND kind = 'final'").get(u.id);
+  assert.equal(fin.points, 260, 'remaining points are settled');
+  assert.equal(P.balance(u.id), 0);
+});
+
+test('every admin page renders', async () => {
+  const pages = ['/admin', '/admin/activity', '/admin/partners', `/admin/partners/${userId()}`, '/admin/exits', '/admin/schools', '/admin/deals',
+    '/admin/payouts', '/admin/kyc', '/admin/training', '/admin/training/new', '/admin/agreements', '/admin/districts', '/admin/points',
+    '/admin/announcements', '/admin/settings', '/admin/audit'];
+  for (const p of pages) assert.equal((await admin.get(p)).status, 200, p);
+});

@@ -1,0 +1,26 @@
+<%- include('../partials/app-start', { title, subtitle: `${visits.length} visit${visits.length === 1 ? '' : 's'} in ${U.monthLabel(per)}` }) %>
+<div class="filters">
+  <form method="get" class="filter-form">
+    <label class="field inline"><span>Month</span><select class="input" name="month" data-autosubmit><% months.forEach(function (m) { %><option value="<%= m %>"<%= m === per ? ' selected' : '' %>><%= U.monthLabel(m) %></option><% }) %></select></label>
+  </form>
+  <a class="btn btn-primary btn-sm" href="/app/visits/new"><%- icon('plus') %>Log a visit</a>
+</div>
+<% if (!visits.length) { %><div class="card empty">No visits this month yet.</div><% } else { %>
+<div class="feed">
+  <% visits.forEach(function (v) { %>
+  <article class="card feed-item<%= v.status !== 'ok' ? ' rejected' : '' %>">
+    <div class="feed-head">
+      <div><a href="/app/schools/<%= v.school_id %>"><b><%= v.school %></b></a><p class="muted small"><%= U.fmtDate(v.visit_date) %> · <%= v.type_label %><%= v.person_met ? ` · met ${v.person_met}${v.person_role ? ` (${v.person_role})` : ''}` : '' %></p></div>
+      <span class="pts <%= v.status !== 'ok' ? 'void' : '' %>"><%= v.status === 'ok' ? `+${v.points}` : 'Rejected' %></span>
+    </div>
+    <p class="feedback">“<%= v.feedback %>”</p>
+    <div class="feed-meta">
+      <span class="chip"><%- icon('star') %>Interest <%= v.interest %>/5</span>
+      <span class="chip <%= v.sentiment === 'positive' ? 'ok' : v.sentiment === 'negative' ? 'bad' : '' %>"><%= v.sentiment %></span>
+      <% if (v.next_followup) { %><span class="chip"><%- icon('calendar') %>Follow up <%= U.fmtDateShort(v.next_followup) %></span><% } %>
+      <% if (v.admin_note) { %><span class="chip bad">Admin: <%= v.admin_note %></span><% } %>
+    </div>
+  </article>
+  <% }) %>
+</div><% } %>
+<%- include('../partials/app-end') %>

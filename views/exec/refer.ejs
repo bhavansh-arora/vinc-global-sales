@@ -1,0 +1,23 @@
+<%- include('../partials/app-start', { title, subtitle: `+${U.num(settings.referral_bonus)} points for every friend who closes their first deal` }) %>
+<section class="hello">
+  <p class="label">Refer &amp; earn</p>
+  <h2>Know someone who'd be great at this?</h2>
+  <p>Share your link. When they join, get their own district and close their first confirmed deal, you get <b>+<%= U.num(settings.referral_bonus) %> points</b>.</p>
+</section>
+<div class="two-col">
+  <div class="card">
+    <h3>Your referral link</h3>
+    <div class="copy-row"><input class="input mono" value="<%= link %>" readonly data-copy-src aria-label="Your referral link"><button class="btn btn-primary btn-sm" type="button" data-copy>Copy</button></div>
+    <p class="small muted">Or share your code: <b class="mono"><%= user.vinc_id %></b></p>
+    <a class="btn btn-teal btn-sm" href="https://wa.me/?text=<%= encodeURIComponent(`I'm a VINC Sales Partner, bringing skill labs and the Kaushal Bodh LMS to schools and earning for it. Apply for your own district: ${link}`) %>" target="_blank" rel="noopener">Share on WhatsApp</a>
+  </div>
+  <div class="card">
+    <h3>People you referred</h3>
+    <% if (!refs.length) { %><p class="empty">Nobody yet.</p><% } else { %>
+    <ul class="rows"><% refs.forEach(function (r) { %>
+      <li><div><b><%= U.shortName(r.name) %></b><p class="muted small">Joined <%= U.fmtDate(r.created_at) %> · <%= r.deals %> confirmed deal<%= r.deals === 1 ? '' : 's' %></p></div>
+        <div class="right"><%- statusChip(r.status) %><% if (r.bonus) { %><span class="pts">+<%= U.num(r.bonus) %></span><% } %></div></li>
+    <% }) %></ul><% } %>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

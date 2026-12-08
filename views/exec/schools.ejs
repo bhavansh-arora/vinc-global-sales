@@ -1,0 +1,32 @@
+<%- include('../partials/app-start', { title, subtitle: me.districts.map((d) => d.name).join(', ') }) %>
+<div class="filters">
+  <nav class="tabs" aria-label="Stage">
+    <a href="/app/schools"<%= !stage && !due ? ' aria-current="page"' : '' %>>All <span><%= Object.values(counts).reduce((a, b) => a + b, 0) %></span></a>
+    <% STAGES.forEach(function (s) { %><a href="/app/schools?stage=<%= s[0] %>"<%= stage === s[0] ? ' aria-current="page"' : '' %>><%= s[1] %> <span><%= counts[s[0]] || 0 %></span></a><% }) %>
+    <a href="/app/schools?due=1"<%= due ? ' aria-current="page"' : '' %>>Follow-ups this week <span><%= dueCount %></span></a>
+  </nav>
+  <form method="get" class="filter-form"><% if (due) { %><input type="hidden" name="due" value="1"><% } %><% if (stage) { %><input type="hidden" name="stage" value="<%= stage %>"><% } %>
+    <label class="search"><%- icon('search') %><input class="input" name="q" value="<%= q %>" placeholder="Search schools" aria-label="Search schools"></label></form>
+  <% if (canWork.ok) { %><a class="btn btn-primary btn-sm" href="/app/schools/new"><%- icon('plus') %>Add school</a><% } %>
+</div>
+<% if (!schools.length) { %>
+  <div class="card empty"><p><%= q || stage ? 'No schools match.' : 'No schools yet. Add the schools in your district you plan to visit.' %></p><% if (canWork.ok && !q && !stage) { %><a class="btn btn-primary btn-sm" href="/app/schools/new">Add your first school</a><% } %></div>
+<% } else { %>
+<div class="table-wrap"><table class="t">
+  <thead><tr><th>School</th><th>Stage</th><th>Contact</th><th class="num">Visits</th><th>Last visit</th><th>Follow-up</th><th></th></tr></thead>
+  <tbody>
+  <% schools.forEach(function (s) { const late = s.next_followup && s.next_followup < U.today() && !['won','lost'].includes(s.stage); %>
+    <tr>
+      <td><a href="/app/schools/<%= s.id %>"><b><%= s.name %></b></a><div class="muted small"><%= [s.board, s.locality].filter(Boolean).join(' · ') %></div></td>
+      <td><%- stageChip(s.stage) %></td>
+      <td class="small"><%= s.contact_name || '—' %><div class="muted"><%= s.contact_phone || '' %></div></td>
+      <td class="num"><%= s.visit_count %></td>
+      <td class="small"><%= s.last_visit ? U.fmtDate(s.last_visit) : '—' %></td>
+      <td class="small"><% if (s.next_followup && !['won','lost'].includes(s.stage)) { %><span class="chip <%= late ? 'bad' : '' %>"><%= U.fmtDateShort(s.next_followup) %></span><% } else { %>—<% } %></td>
+      <td><% if (canWork.ok) { %><a class="btn btn-ghost btn-xs" href="/app/visits/new?school=<%= s.id %>">Log visit</a><% } %></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table></div>
+<% } %>
+<%- include('../partials/app-end') %>

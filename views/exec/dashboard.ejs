@@ -1,0 +1,100 @@
+<%- include('../partials/app-start', { title, subtitle: U.monthLabel(per) }) %>
+<%
+  const first = user.name.split(' ')[0];
+  const hour = Number(new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }));
+  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const lv = me.level;
+  const vPct = targets.visits ? Math.min(100, Math.round(month.visits / targets.visits * 100)) : 0;
+  const dPct = targets.deals ? Math.min(100, Math.round(month.deals / targets.deals * 100)) : 0;
+  const rupees = me.balance * settings.point_value;
+%>
+<section class="hello">
+  <div class="hello-row">
+    <div>
+      <p class="label"><%= user.vinc_id %> · <%= me.districts.map((d) => d.name).join(', ') %></p>
+      <h2><%= greet %>, <%= first %>.</h2>
+      <p><% if (dueCount) { %>You have <b><%= dueCount %></b> follow-up<%= dueCount === 1 ? '' : 's' %> due. <% } else if (followupCount) { %>You have <b><%= followupCount %></b> follow-up<%= followupCount === 1 ? '' : 's' %> this week. <% } %><% if (weekDays < settings.week_bonus_days) { %>Log visits on <b><%= settings.week_bonus_days - weekDays %></b> more day<%= settings.week_bonus_days - weekDays === 1 ? '' : 's' %> this week for a +<%= settings.week_bonus_points %> bonus.<% } else { %>Weekly bonus earned this week. Nice work!<% } %></p>
+    </div>
+    <div class="hello-side">
+      <span class="chip"><%- icon('star') %><%= lv.level.name %></span>
+      <span class="chip"><%- icon('flame') %><%= streak %>-day streak</span>
+      <a class="btn btn-amber" href="/app/visits/new"><%- icon('plus') %>Log a visit</a>
+    </div>
+  </div>
+</section>
+
+<div class="grid grid-4 kpis">
+  <a class="card stat-tile kpi-link" href="/app/wallet">
+    <div class="stat"><span class="k">Wallet</span><span class="v"><%= U.inr(rupees) %></span><span class="s"><%= U.num(me.balance) %> points<% if (pending) { %> · <%= U.num(pending) %> pending<% } %></span></div>
+  </a>
+  <div class="card stat-tile" style="--c:var(--teal)">
+    <div class="stat"><span class="k">Earned this month</span><span class="v"><%= U.num(month.points) %> pts</span><span class="s">On pace for ~<%= U.num(projection.projected) %> by month end</span></div>
+  </div>
+  <div class="card stat-tile" style="--c:var(--olive)">
+    <div class="stat"><span class="k">Visits vs target</span><span class="v"><%= month.visits %> / <%= targets.visits %></span>
+      <div class="meter" role="img" aria-label="<%= vPct %>% of visit target"><i style="--p:<%= vPct %>%;--c:var(--olive)"></i></div>
+      <span class="s"><%= vPct >= 100 ? 'Target reached! Bonus credited.' : `+${U.num(settings.target_visits_bonus)} at target` %></span></div>
+  </div>
+  <div class="card stat-tile" style="--c:var(--plum)">
+    <div class="stat"><span class="k">Deals vs target</span><span class="v"><%= month.deals %> / <%= targets.deals %></span>
+      <div class="meter" role="img" aria-label="<%= dPct %>% of deals target"><i style="--p:<%= dPct %>%;--c:var(--plum)"></i></div>
+      <span class="s"><%= dPct >= 100 ? 'Target reached! Bonus credited.' : `+${U.num(settings.target_deals_bonus)} at target` %></span></div>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h3>Follow-ups</h3><a class="btn btn-soft btn-sm" href="/app/schools">All schools</a></div>
+      <% if (!followups.length) { %><p class="empty">No follow-ups due in the next 7 days. Time to open a new school?</p><% } else { %>
+      <ul class="rows">
+        <% followups.forEach(function (f) { const late = f.next_followup < U.today(); %>
+        <li><div><a href="/app/schools/<%= f.id %>"><b><%= f.name %></b></a><p class="muted small"><%= f.next_step || 'Follow up' %></p></div>
+          <span class="chip <%= late ? 'bad' : f.next_followup === U.today() ? 'warn' : '' %>"><%- icon('calendar') %><%= late ? 'Overdue · ' : '' %><%= U.fmtDateShort(f.next_followup) %></span>
+          <a class="btn btn-ghost btn-xs" href="/app/visits/new?school=<%= f.id %>">Log visit</a></li>
+        <% }) %>
+      </ul>
+      <% if (followupCount > followups.length) { %><p class="small muted"><a href="/app/schools?due=1">+<%= followupCount - followups.length %> more in My schools</a></p><% } %><% } %>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Recent visits</h3><a class="btn btn-soft btn-sm" href="/app/visits">All visits</a></div>
+      <% if (!recent.length) { %><p class="empty">No visits yet. Your first one is worth up to +<%= settings.new_lead_points %> for the new school plus the visit points.</p><% } else { %>
+      <ul class="rows">
+        <% recent.forEach(function (v) { %>
+        <li><div><a href="/app/schools/<%= v.school_id %>"><b><%= v.school %></b></a><p class="muted small"><%= v.type_label %> · <%= U.fmtDate(v.visit_date) %></p></div>
+          <span class="pts <%= v.status !== 'ok' ? 'void' : '' %>"><%= v.status === 'ok' ? `+${v.points}` : 'Rejected' %></span></li>
+        <% }) %>
+      </ul><% } %>
+    </div>
+    <div class="card">
+      <h3>Your pipeline</h3>
+      <div class="pipeline">
+        <% STAGES.forEach(function (s) { %><a href="/app/schools?stage=<%= s[0] %>" class="pipe"><b><%= pipeline[s[0]] || 0 %></b><%- stageChip(s[0]) %></a><% }) %>
+      </div>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card level-card">
+      <p class="label">Your level</p>
+      <div class="lv-row"><span class="lv-badge"><%- icon('star') %></span><div><h3><%= lv.level.name %></h3><p class="muted small">Deal points ×<%= lv.level.mult %></p></div></div>
+      <% if (lv.next) { %>
+      <div class="meter"><i style="--p:<%= lv.progress %>%;--c:var(--amber)"></i></div>
+      <p class="small muted"><b><%= U.num(lv.toNext) %></b> points to <b><%= lv.next.name %></b> (×<%= lv.next.mult %>)</p>
+      <% } else { %><p class="small">Top level reached. Legend!</p><% } %>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Leaderboard</h3><a class="btn btn-soft btn-sm" href="/app/leaderboard">Full board</a></div>
+      <ol class="board mini">
+        <% board.forEach(function (r) { %>
+        <li class="<%= r.id === user.id ? 'me' : '' %>"><span class="rk"><%= r.rank %></span><span class="nm"><%= r.id === user.id ? 'You' : U.shortName(r.name) %></span><span class="mono small"><%= U.num(r.points) %></span></li>
+        <% }) %>
+      </ol>
+      <% if (mine && mine.rank > 5) { %><p class="small muted">You're <b>#<%= mine.rank %></b> of <%= total %> with <%= U.num(mine.points) %> points.</p><% } %>
+    </div>
+    <% announcements.forEach(function (a) { %>
+    <div class="card announce<%= a.pinned ? ' pinned' : '' %>"><p class="label"><%- icon('megaphone') %> <%= U.fmtDate(a.created_at) %></p><h3><%= a.title %></h3><% if (a.body) { %><p class="muted"><%= a.body %></p><% } %></div>
+    <% }) %>
+    <a class="card refer-card" href="/app/refer"><%- icon('gift') %><div><b>Refer a friend</b><p class="small">+<%= U.num(settings.referral_bonus) %> points when they close their first deal.</p></div></a>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

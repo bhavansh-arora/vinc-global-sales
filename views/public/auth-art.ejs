@@ -1,0 +1,11 @@
+<aside class="auth-art">
+  <%- include('../partials/brand') %>
+  <div>
+    <p class="label"><%= artLabel %></p>
+    <h2><%= artTitle %></h2>
+    <ul class="auth-points">
+      <% artPoints.forEach(function (p, i) { %><li style="--i:<%= i %>"><%- icon('check') %><span><%= p %></span></li><% }) %>
+    </ul>
+  </div>
+  <p class="auth-quote">“Every CBSE middle-schooler now has 110 hours of skill work a year. Be the person who shows their school how to run it.”</p>
+</aside>

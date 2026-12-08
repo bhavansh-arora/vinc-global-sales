@@ -1,0 +1,32 @@
+<%- include('../partials/app-start', { title, subtitle: u.vinc_id }) %>
+<div class="two-col">
+  <div class="card">
+    <div class="card-head"><h3>Details</h3><%- statusChip(k.status, { submitted: 'To verify', verified: 'Verified', rejected: 'Returned' }) %></div>
+    <p class="notice warn"><%- icon('lock') %><span>Sensitive data. Viewing it is logged.</span></p>
+    <dl class="kv">
+      <dt>Name on PAN</dt><dd><%= k.legal_name %></dd>
+      <dt>PAN</dt><dd class="mono"><%= pan || '(could not decrypt: check DATA_KEY)' %></dd>
+      <dt>Account holder</dt><dd><%= k.account_name %></dd>
+      <dt>Account no.</dt><dd class="mono"><%= account || '(could not decrypt: check DATA_KEY)' %></dd>
+      <dt>IFSC</dt><dd class="mono"><%= k.ifsc %></dd>
+      <dt>Bank</dt><dd><%= k.bank_name || '—' %></dd>
+      <dt>UPI</dt><dd><%= k.upi || '—' %></dd>
+      <dt>ID proof</dt><dd><%= k.id_type %></dd>
+      <dt>Submitted</dt><dd><%= U.fmtDateTime(k.submitted_at) %></dd>
+      <% if (k.verified_at) { %><dt>Verified</dt><dd><%= U.fmtDateTime(k.verified_at) %></dd><% } %>
+    </dl>
+    <p class="small muted">Check: the name on PAN matches the partner's name and the account holder; the PAN in the document matches; the cheque shows the same account number and IFSC.</p>
+    <div class="btn-row">
+      <% if (k.status !== 'verified') { %><form method="post" action="/admin/kyc/<%= u.id %>/verify"><%- csrfField() %><button class="btn btn-primary" type="submit"><%- icon('check') %>Verify</button></form><% } %>
+      <details class="inline-action"><summary class="btn btn-danger btn-sm">Return for correction</summary><form method="post" action="/admin/kyc/<%= u.id %>/reject"><%- csrfField() %><input class="input" name="note" placeholder="What needs fixing" required><button class="btn btn-danger btn-xs" type="submit">Send back</button></form></details>
+    </div>
+  </div>
+  <div class="stack">
+    <% [['pan', 'PAN card'], ['id', 'ID proof'], ['bank', 'Cancelled cheque / passbook']].forEach(function (d) { const file = k[d[0] + '_file']; %>
+    <div class="card"><div class="card-head"><h3><%= d[1] %></h3><% if (file) { %><a class="btn btn-soft btn-xs" href="/files/kyc/<%= u.id %>/<%= d[0] %>" target="_blank" rel="noopener">Open</a><% } %></div>
+      <% if (file && /\.pdf$/i.test(file)) { %><div class="pdf-frame short"><iframe src="/files/kyc/<%= u.id %>/<%= d[0] %>" title="<%= d[1] %>"></iframe></div><% } else if (file) { %><img class="doc-img" src="/files/kyc/<%= u.id %>/<%= d[0] %>" alt="<%= d[1] %>"><% } else { %><p class="empty">Not uploaded.</p><% } %>
+    </div>
+    <% }) %>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

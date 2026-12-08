@@ -1,0 +1,10 @@
+<% const flashes = takeFlash(); if (flashes.length) { %>
+<div class="toasts" role="status" aria-live="polite">
+  <% flashes.forEach(function (f) { %>
+  <div class="toast <%= f.type === 'bad' ? 'bad' : f.type === 'ok' ? 'ok' : '' %>" data-autohide>
+    <span><%= f.msg %></span>
+    <button type="button" class="toast-x" aria-label="Dismiss" data-dismiss><%- icon('x') %></button>
+  </div>
+  <% }) %>
+</div>
+<% } %>

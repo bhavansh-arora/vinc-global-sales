@@ -1,0 +1,21 @@
+<%- include('../partials/head', { title, publicPage: false }) %>
+<body class="print-page">
+<div class="print-tools no-print"><a class="btn btn-soft btn-sm" href="/app/training">Back</a><button class="btn btn-primary btn-sm" type="button" data-print><%- icon('download') %>Print / save as PDF</button></div>
+<article class="sheet certificate">
+  <div class="cert-border">
+    <%- include('../partials/brand') %>
+    <p class="label">Certificate of completion</p>
+    <h1><%= u.name %></h1>
+    <p class="lead">has completed the VINC Sales Partner training programme and is a</p>
+    <p class="cert-title"><em>VINC Certified Sales Partner</em></p>
+    <p class="muted">covering VINC's products, CBSE skill education, the school visit playbook and the partner code of conduct.</p>
+    <div class="cert-foot">
+      <div><span class="label">Certified on</span><b><%= U.fmtDate(u.certified_at) %></b></div>
+      <div><span class="label">VINC ID</span><b class="mono"><%= u.vinc_id %></b></div>
+      <div><span class="label">District</span><b><%= districts.map((d) => d.name).join(', ') || '—' %></b></div>
+    </div>
+  </div>
+</article>
+<%- include('../partials/scripts') %>
+</body>
+</html>

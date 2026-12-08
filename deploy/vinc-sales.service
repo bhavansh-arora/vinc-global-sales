@@ -1,0 +1,23 @@
+# systemd unit. Install:
+#   sudo cp deploy/vinc-sales.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now vinc-sales
+[Unit]
+Description=VINC Sales Partner Portal
+After=network.target
+
+[Service]
+Type=simple
+User=vinc
+WorkingDirectory=/opt/vinc-sales
+EnvironmentFile=/opt/vinc-sales/.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/vinc-sales/data
+
+[Install]
+WantedBy=multi-user.target

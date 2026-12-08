@@ -1,0 +1,44 @@
+<%- include('../partials/app-start', { title, subtitle: 'Your onboarding checklist' }) %>
+<% const done = ob.steps.filter((s) => s.done).length; %>
+<section class="hello">
+  <div class="hello-row">
+    <div>
+      <p class="label">Welcome to VINC · <%= user.vinc_id %></p>
+      <h2>You're in, <%= user.name.split(' ')[0] %>! A few steps to your first points.</h2>
+      <p>Finish the checklist and your account goes live: log visits, sign schools and start earning.</p>
+    </div>
+    <div class="ring" style="--p:<%= Math.round(done / ob.steps.length * 100) %>"><b><%= done %>/<%= ob.steps.length %></b><span>done</span></div>
+  </div>
+</section>
+<div class="two-col">
+  <div class="card">
+    <h3>Onboarding checklist</h3>
+    <ol class="checklist big">
+      <% ob.steps.forEach(function (s, i) { %>
+      <li class="<%= s.done ? 'done' : '' %>">
+        <span class="ck"><%- s.done ? icon('check') : (i + 1) %></span>
+        <div><b><%= s.label %><% if (s.optional) { %> <span class="chip">before payout</span><% } %></b><p class="muted small"><%= s.note %></p></div>
+        <% if (!s.done && s.key !== 'district') { %><a class="btn btn-<%= s.optional ? 'soft' : 'primary' %> btn-sm" href="<%= s.href %>"><%= s.key === 'agreement' ? 'Review & sign' : s.key === 'training' ? 'Start training' : 'Add KYC' %></a><% } %>
+      </li>
+      <% }) %>
+    </ol>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h3>Your district</h3>
+      <% if (ob.districts.length) { %>
+        <% ob.districts.forEach(function (d) { %><p class="district-pill"><%- icon('map') %><b><%= d.name %></b><span class="muted small"><%= d.state %></span></p><% }) %>
+        <p class="muted small">Only you can register schools and log visits here.</p>
+      <% } else { %><p class="muted">The admin will assign your district shortly.</p><% } %>
+    </div>
+    <div class="card">
+      <h3>Earn while you learn</h3>
+      <p class="muted small">Pass every training module and get <b>+<%= U.num(settings.certification_bonus) %> points</b> as a welcome bonus.</p>
+      <a class="btn btn-soft btn-sm" href="/app/leaderboard">See the leaderboard</a>
+    </div>
+    <% announcements.forEach(function (a) { %>
+    <div class="card announce"><p class="label"><%- icon('megaphone') %> <%= U.fmtDate(a.created_at) %></p><h3><%= a.title %></h3><% if (a.body) { %><p class="muted"><%= a.body %></p><% } %></div>
+    <% }) %>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

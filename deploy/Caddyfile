@@ -1,0 +1,10 @@
+# Caddy gets and renews the HTTPS certificate automatically.
+# Point the DNS record for this name at the server first.
+partners.vinc-global.com {
+	encode zstd gzip
+	request_body {
+		# Training videos can be large; keep in step with the vault upload limit (200 MB).
+		max_size 210MB
+	}
+	reverse_proxy 127.0.0.1:3100
+}

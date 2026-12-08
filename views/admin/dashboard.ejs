@@ -1,0 +1,47 @@
+<%- include('../partials/app-start', { title, subtitle: `${U.fmtDate(U.today())} · ${U.monthLabel(per)}` }) %>
+<% const queue = [['/admin/partners?tab=applied', 'Applications to review', badges.applications, 'users'], ['/admin/deals', 'Deals to confirm', badges.deals, 'deal'], ['/admin/kyc', 'KYC to verify', badges.kyc, 'shield'], ['/admin/payouts', 'Payouts to process', badges.payouts, 'rupee'], ['/admin/exits', 'Exits to clear', badges.exits, 'door']].filter((q) => q[2]); %>
+<% if (queue.length) { %>
+<div class="queue">
+  <% queue.forEach(function (q) { %><a class="queue-item" href="<%= q[0] %>"><%- icon(q[3]) %><b><%= q[2] %></b><span><%= q[1] %></span></a><% }) %>
+</div>
+<% } %>
+<div class="grid grid-4 kpis">
+  <div class="card stat-tile"><div class="stat"><span class="k">Visits today</span><span class="v"><%= kpi.visitsToday %></span><span class="s"><%= kpi.activeToday %> of <%= kpi.partners %> partners out · yesterday <%= kpi.visitsYesterday %></span></div></div>
+  <div class="card stat-tile" style="--c:var(--teal)"><div class="stat"><span class="k">Visits this month</span><span class="v"><%= U.num(kpi.visitsMonth) %></span><span class="s"><%= U.num(kpi.pipeline) %> schools in active pipeline</span></div></div>
+  <div class="card stat-tile" style="--c:var(--olive)"><div class="stat"><span class="k">Deals won this month</span><span class="v"><%= kpi.wonMonth %></span><span class="s"><%= kpi.wonValue ? U.inr(kpi.wonValue) + ' in contracts · ' : '' %><%= U.num(kpi.wonPoints) %> points credited</span></div></div>
+  <div class="card stat-tile" style="--c:var(--plum)"><div class="stat"><span class="k">Points owed</span><span class="v"><%= U.inr(kpi.owed * settings.point_value) %></span><span class="s"><%= U.inrPaise(kpi.toPay) %> in payouts to process</span></div></div>
+</div>
+<div class="two-col wide-left">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><div><h3>Visits per day</h3><p class="muted small">Last 30 days, all partners</p></div><a class="btn btn-soft btn-sm" href="/admin/activity">Open activity</a></div>
+      <%- visitsChart %>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Latest visits &amp; feedback</h3><a class="btn btn-soft btn-sm" href="/admin/activity">See all</a></div>
+      <% if (!feed.length) { %><p class="empty">No visits logged yet.</p><% } %>
+      <ul class="feed-list">
+        <% feed.forEach(function (v) { %>
+        <li class="<%= v.status !== 'ok' ? 'rejected' : '' %>">
+          <span class="avatar sm"><%= U.initials(v.partner) %></span>
+          <div>
+            <p class="small"><a href="/admin/partners/<%= v.uid %>"><b><%= v.partner %></b></a> · <%= v.type_label.toLowerCase() %> at <a href="/admin/schools/<%= v.school_id %>"><b><%= v.school %></b></a> <span class="muted">· <%= v.district %> · <%= U.timeAgo(v.created_at) %></span></p>
+            <p class="feedback">“<%= v.feedback %>”</p>
+            <div class="feed-meta"><span class="chip"><%- icon('star') %><%= v.interest %>/5</span><span class="chip <%= v.sentiment === 'positive' ? 'ok' : v.sentiment === 'negative' ? 'bad' : '' %>"><%= v.sentiment %></span><% if (v.next_step) { %><span class="chip"><%- icon('arrow') %><%= v.next_step %></span><% } %></div>
+          </div>
+        </li>
+        <% }) %>
+      </ul>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card"><div class="card-head"><h3>Top partners · <%= U.monthLabel(per) %></h3></div><%- topChart %></div>
+    <div class="card"><div class="card-head"><h3>School pipeline</h3><a class="btn btn-soft btn-sm" href="/admin/schools">Schools</a></div><%- stageChart %></div>
+    <div class="card">
+      <h3>Quiet for 3+ days</h3>
+      <% if (!quiet.length) { %><p class="empty">Every active partner has logged a visit in the last 3 days.</p><% } else { %>
+      <ul class="rows"><% quiet.forEach(function (q) { %><li><a href="/admin/partners/<%= q.id %>"><b><%= q.name %></b></a><span class="chip warn"><%= q.last ? `Last ${U.fmtDateShort(q.last)}` : 'No visits yet' %></span></li><% }) %></ul><% } %>
+    </div>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

@@ -1,0 +1,56 @@
+<%- include('../partials/head', { title, publicPage: true }) %>
+<body>
+<div class="auth">
+  <%- include('auth-art', { artLabel: 'Apply to join', artTitle: 'Your district. Your schools. Your earnings.', artPoints: ['Exclusive district, nobody else works it', 'Training and a VINC certificate', `Points worth ${U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0)} each, paid monthly`, 'Levels, streak bonuses and referral rewards'] }) %>
+  <div class="auth-form">
+    <div class="top-tools"><span class="auth-brand-sm"><%- include('../partials/brand') %></span><div class="tools"><a class="btn btn-soft btn-sm" href="/login">Log in</a><%- include('../partials/theme-btn') %></div></div>
+    <div class="auth-card wide">
+      <h1>Apply to join</h1>
+      <p class="sub">Takes about two minutes. The VINC team reviews every application, usually within two working days.</p>
+      <% if (errors.form) { %><p class="notice bad"><%= errors.form %></p><% } %>
+      <% if (!settings.applications_open) { %><p class="notice warn">Applications are paused right now. Please check back soon.</p><% } %>
+      <form method="post" action="/apply" novalidate>
+        <%- csrfField() %>
+        <% const fe = (k) => errors[k] ? `<span class="field-err">${esc(errors[k])}</span>` : ''; %>
+        <div class="form-row">
+          <label class="field"><span>Full name</span><input class="input" name="name" value="<%= form.name || '' %>" autocomplete="name" required><%- fe('name') %></label>
+          <label class="field"><span>Mobile number</span><input class="input" name="phone" value="<%= form.phone || '' %>" inputmode="tel" autocomplete="tel" placeholder="98765 43210" required><%- fe('phone') %></label>
+        </div>
+        <label class="field"><span>Email</span><input class="input" type="email" name="email" value="<%= form.email || '' %>" autocomplete="email" required><%- fe('email') %></label>
+        <div class="form-row">
+          <label class="field"><span>City you live in</span><input class="input" name="city" value="<%= form.city || '' %>" autocomplete="address-level2" required><%- fe('city') %></label>
+          <label class="field"><span>District you'd like <span class="hint">optional</span></span>
+            <select class="input" name="district">
+              <option value="">Let VINC suggest</option>
+              <% let st = null; districts.forEach(function (d) { if (d.state !== st) { if (st) { %></optgroup><% } st = d.state; %><optgroup label="<%= st %>"><% } %>
+                <option value="<%= d.id %>"<%= Number(form.district) === d.id ? ' selected' : '' %><%= d.exec_id ? ' disabled' : '' %>><%= d.name %><%= d.exec_id ? ' (taken)' : '' %></option>
+              <% }); if (st) { %></optgroup><% } %>
+            </select>
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="field"><span>You are a…</span>
+            <select class="input" name="occupation" required>
+              <option value="">Choose one</option>
+              <% ['College student', 'Recent graduate', 'Working professional', 'Teacher or ex-teacher', 'Other'].forEach(function (o) { %><option<%= form.occupation === o ? ' selected' : '' %>><%= o %></option><% }) %>
+            </select><%- fe('occupation') %>
+          </label>
+          <label class="field"><span>College / organisation <span class="hint">optional</span></span><input class="input" name="college" value="<%= form.college || '' %>"></label>
+        </div>
+        <label class="field"><span>Why would you be great at this? <span class="hint">optional</span></span><textarea class="input" name="about" rows="3" placeholder="Languages you speak, schools you know, anything you've sold before…"><%= form.about || '' %></textarea></label>
+        <div class="form-row">
+          <label class="field"><span>Password</span><span class="pwd-wrap"><input class="input" type="password" name="password" autocomplete="new-password" minlength="8" required><button type="button" data-pwd-toggle aria-label="Show password"><%- icon('eye') %></button></span><%- fe('password') %></label>
+          <label class="field"><span>Confirm password</span><input class="input" type="password" name="password2" autocomplete="new-password" required><%- fe('password2') %></label>
+        </div>
+        <label class="field"><span>Referral code <span class="hint">optional · a partner's VINC ID</span></span><input class="input mono" name="ref" value="<%= form.ref || '' %>" placeholder="VG-SAL-XXXXXX"><%- fe('ref') %></label>
+        <label class="check"><input type="checkbox" name="adult"<%= form.adult ? ' checked' : '' %>> I am 18 years or older.</label><%- fe('adult') %>
+        <label class="check" style="margin-top:8px"><input type="checkbox" name="consent"<%= form.consent ? ' checked' : '' %>> VINC may contact me by phone, WhatsApp and email about my application.</label><%- fe('consent') %>
+        <button class="btn btn-primary" type="submit" style="width:100%;margin-top:18px">Send my application <%- icon('arrow', 'arrow') %></button>
+      </form>
+      <p class="alt">Already applied? <a href="/login">Log in to see your status</a></p>
+    </div>
+  </div>
+</div>
+<%- include('../partials/scripts') %>
+</body>
+</html>

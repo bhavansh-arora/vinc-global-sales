@@ -1,0 +1,337 @@
+'use strict';
+// SQLite schema and connection. One file, WAL mode, foreign keys on.
+const Database = require('better-sqlite3');
+const config = require('./config');
+
+const db = new Database(config.dbFile);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+db.pragma('busy_timeout = 5000');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  role TEXT NOT NULL CHECK (role IN ('admin','exec')),
+  vinc_id TEXT UNIQUE,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  phone TEXT,
+  password_hash TEXT NOT NULL,
+  -- applied → onboarding → active → exit_requested → exited ; or rejected / suspended
+  status TEXT NOT NULL DEFAULT 'applied',
+  city TEXT,
+  preferred_district_id INTEGER REFERENCES districts(id) ON DELETE SET NULL,
+  occupation TEXT,
+  college TEXT,
+  about TEXT,
+  referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  approved_at TEXT,
+  approved_by INTEGER,
+  certified_at TEXT,
+  activated_at TEXT,
+  exited_at TEXT,
+  status_note TEXT,
+  last_login_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS users_role_status ON users(role, status);
+
+CREATE TABLE IF NOT EXISTS districts (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  state TEXT NOT NULL,
+  notes TEXT,
+  exec_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  assigned_at TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (name, state)
+);
+
+CREATE TABLE IF NOT EXISTS schools (
+  id INTEGER PRIMARY KEY,
+  district_id INTEGER NOT NULL REFERENCES districts(id),
+  name TEXT NOT NULL,
+  name_key TEXT NOT NULL,
+  board TEXT,
+  locality TEXT,
+  address TEXT,
+  pin TEXT,
+  contact_name TEXT,
+  contact_role TEXT,
+  contact_phone TEXT,
+  contact_email TEXT,
+  students_6_8 INTEGER,
+  total_students INTEGER,
+  -- lead → contacted → demo → proposal → won / lost
+  stage TEXT NOT NULL DEFAULT 'lead',
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  UNIQUE (district_id, name_key)
+);
+
+CREATE TABLE IF NOT EXISTS visit_types (
+  key TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  points INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS visits (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  school_id INTEGER NOT NULL REFERENCES schools(id),
+  district_id INTEGER NOT NULL REFERENCES districts(id),
+  visit_date TEXT NOT NULL,
+  visit_type TEXT NOT NULL REFERENCES visit_types(key),
+  person_met TEXT,
+  person_role TEXT,
+  interest INTEGER,
+  sentiment TEXT,
+  products TEXT,
+  feedback TEXT NOT NULL,
+  objections TEXT,
+  next_step TEXT,
+  next_followup TEXT,
+  stage_after TEXT,
+  points INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'ok',
+  admin_note TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS visits_user_date ON visits(user_id, visit_date);
+CREATE INDEX IF NOT EXISTS visits_date ON visits(visit_date);
+CREATE INDEX IF NOT EXISTS visits_school ON visits(school_id);
+
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  short TEXT,
+  description TEXT,
+  price_note TEXT,
+  points_mode TEXT NOT NULL DEFAULT 'fixed' CHECK (points_mode IN ('fixed','percent')),
+  points_value REAL NOT NULL DEFAULT 0,
+  unit_label TEXT NOT NULL DEFAULT 'per school',
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS deals (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  school_id INTEGER NOT NULL REFERENCES schools(id),
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  quantity INTEGER NOT NULL DEFAULT 1,
+  amount INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  proof_file TEXT,
+  status TEXT NOT NULL DEFAULT 'submitted',
+  base_points INTEGER NOT NULL DEFAULT 0,
+  multiplier REAL NOT NULL DEFAULT 1,
+  points INTEGER NOT NULL DEFAULT 0,
+  admin_note TEXT,
+  decided_by INTEGER,
+  decided_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS deals_user ON deals(user_id, status);
+
+-- Every point movement. status 'void' entries are kept for the audit trail but not counted.
+CREATE TABLE IF NOT EXISTS ledger (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  points INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  ref_type TEXT,
+  ref_id INTEGER,
+  period TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'approved',
+  note TEXT,
+  bonus_key TEXT UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user_id, status);
+CREATE INDEX IF NOT EXISTS ledger_period ON ledger(period);
+
+CREATE TABLE IF NOT EXISTS payouts (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL DEFAULT 'monthly',
+  period TEXT NOT NULL,
+  points INTEGER NOT NULL,
+  rate REAL NOT NULL,
+  gross_paise INTEGER NOT NULL,
+  tds_rate REAL NOT NULL DEFAULT 0,
+  tds_paise INTEGER NOT NULL DEFAULT 0,
+  net_paise INTEGER NOT NULL,
+  account_name TEXT,
+  account_last4 TEXT,
+  ifsc TEXT,
+  upi TEXT,
+  -- requested → approved → paid ; or rejected
+  status TEXT NOT NULL DEFAULT 'requested',
+  utr TEXT,
+  paid_on TEXT,
+  admin_note TEXT,
+  ledger_id INTEGER REFERENCES ledger(id),
+  decided_by INTEGER,
+  decided_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS kyc (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  legal_name TEXT,
+  pan_enc TEXT,
+  pan_mask TEXT,
+  account_name TEXT,
+  account_enc TEXT,
+  account_last4 TEXT,
+  ifsc TEXT,
+  bank_name TEXT,
+  upi TEXT,
+  id_type TEXT,
+  pan_file TEXT,
+  id_file TEXT,
+  bank_file TEXT,
+  status TEXT NOT NULL DEFAULT 'submitted',
+  admin_note TEXT,
+  submitted_at TEXT,
+  verified_at TEXT,
+  verified_by INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS agreements (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  version TEXT NOT NULL,
+  file TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  size INTEGER,
+  pages INTEGER,
+  notes TEXT,
+  active INTEGER NOT NULL DEFAULT 0,
+  uploaded_by INTEGER,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS signatures (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  agreement_id INTEGER NOT NULL REFERENCES agreements(id),
+  typed_name TEXT NOT NULL,
+  sig_file TEXT NOT NULL,
+  signed_file TEXT,
+  ip TEXT,
+  user_agent TEXT,
+  doc_sha256 TEXT NOT NULL,
+  signed_sha256 TEXT,
+  signed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  UNIQUE (user_id, agreement_id)
+);
+
+CREATE TABLE IF NOT EXISTS modules (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  summary TEXT,
+  category TEXT,
+  kind TEXT NOT NULL DEFAULT 'article' CHECK (kind IN ('article','pdf','video','file','link')),
+  file TEXT,
+  file_name TEXT,
+  url TEXT,
+  body TEXT,
+  minutes INTEGER NOT NULL DEFAULT 10,
+  required INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS questions (
+  id INTEGER PRIMARY KEY,
+  module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+  prompt TEXT NOT NULL,
+  options TEXT NOT NULL,
+  answer INTEGER NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS progress (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+  opened_at TEXT,
+  read_at TEXT,
+  best_score INTEGER,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  passed_at TEXT,
+  PRIMARY KEY (user_id, module_id)
+);
+
+CREATE TABLE IF NOT EXISTS exits (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  reason_type TEXT,
+  reason TEXT,
+  last_day TEXT,
+  handover TEXT,
+  declaration_name TEXT,
+  declared_at TEXT,
+  -- requested → cleared ; or withdrawn
+  status TEXT NOT NULL DEFAULT 'requested',
+  initiated_by TEXT NOT NULL DEFAULT 'exec',
+  admin_note TEXT,
+  cleared_by INTEGER,
+  cleared_at TEXT,
+  final_payout_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS targets (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  period TEXT NOT NULL,
+  visits INTEGER,
+  deals INTEGER,
+  PRIMARY KEY (user_id, period)
+);
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  sid TEXT PRIMARY KEY,
+  user_id INTEGER,
+  data TEXT NOT NULL DEFAULT '{}',
+  expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS audit (
+  id INTEGER PRIMARY KEY,
+  actor_id INTEGER,
+  action TEXT NOT NULL,
+  target_type TEXT,
+  target_id INTEGER,
+  detail TEXT,
+  ip TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+`;
+
+db.exec(SCHEMA);
+
+/** Run fn inside one transaction. */
+db.tx = (fn) => db.transaction(fn)();
+
+module.exports = db;

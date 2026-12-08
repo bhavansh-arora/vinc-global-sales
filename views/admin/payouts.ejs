@@ -1,0 +1,31 @@
+<%- include('../partials/app-start', { title, subtitle: 'Approve, pay from the bank, then record the UTR' }) %>
+<div class="filters">
+  <nav class="tabs" aria-label="Payout status">
+    <% [['open', 'To process'], ['paid', 'Paid'], ['rejected', 'Rejected']].forEach(function (t) { %><a href="/admin/payouts?tab=<%= t[0] %>"<%= tab === t[0] ? ' aria-current="page"' : '' %>><%= t[1] %></a><% }) %>
+  </nav>
+  <a class="btn btn-soft btn-sm" href="/admin/payouts?format=csv" data-confirm="This file holds full bank account numbers. Download it?"><%- icon('csv') %>Bank file (approved)</a>
+</div>
+<div class="grid grid-3 kpis">
+  <div class="card stat-tile"><div class="stat"><span class="k">Requested</span><span class="v"><%= U.inrPaise((totals.requested || {}).net || 0) %></span><span class="s"><% const rq = (totals.requested || {}).c || 0; %><%= rq %> request<%= rq === 1 ? '' : 's' %></span></div></div>
+  <div class="card stat-tile" style="--c:var(--teal)"><div class="stat"><span class="k">Approved, to pay</span><span class="v"><%= U.inrPaise((totals.approved || {}).net || 0) %></span><span class="s"><% const ap = (totals.approved || {}).c || 0; %><%= ap %> payout<%= ap === 1 ? '' : 's' %></span></div></div>
+  <div class="card stat-tile" style="--c:var(--olive)"><div class="stat"><span class="k">Paid all time</span><span class="v"><%= U.inrPaise((totals.paid || {}).net || 0) %></span><span class="s"><% const pd = (totals.paid || {}).c || 0; %><%= pd %> payout<%= pd === 1 ? '' : 's' %></span></div></div>
+</div>
+<% if (!rows.length) { %><div class="card empty">Nothing here.</div><% } else { %>
+<div class="table-wrap"><table class="t">
+  <thead><tr><th>Partner</th><th>Type</th><th class="num">Points</th><th class="num">Gross</th><th class="num">TDS</th><th class="num">Net</th><th>Bank</th><th>Status</th><th></th></tr></thead>
+  <tbody><% rows.forEach(function (p) { %>
+    <tr>
+      <td><a href="/admin/partners/<%= p.user_id %>"><b><%= p.name %></b></a><div class="muted small"><%= U.fmtDate(p.created_at) %></div></td>
+      <td class="small"><%= p.kind === 'final' ? 'Final settlement' : U.monthLabel(p.period) %></td>
+      <td class="num"><%= U.num(p.points) %></td><td class="num"><%= U.inrPaise(p.gross_paise) %></td><td class="num"><%= U.inrPaise(p.tds_paise) %></td><td class="num"><b><%= U.inrPaise(p.net_paise) %></b></td>
+      <td class="small"><%= p.account_name || '—' %><div class="muted">••<%= p.account_last4 || '' %> · <%= p.ifsc || '' %></div><% if (p.kyc_status !== 'verified') { %><a class="chip warn" href="/admin/kyc/<%= p.user_id %>">KYC <%= p.kyc_status || 'missing' %></a><% } %></td>
+      <td><%- statusChip(p.status, { requested: 'Requested', approved: 'Approved', paid: 'Paid', rejected: 'Rejected' }) %><% if (p.utr) { %><div class="mono small"><%= p.utr %></div><% } %></td>
+      <td><div class="actions">
+        <% if (p.status === 'requested') { %><form method="post" action="/admin/payouts/<%= p.id %>/approve"><%- csrfField() %><button class="btn btn-teal btn-xs" type="submit">Approve</button></form><% } %>
+        <% if (p.status === 'approved') { %><details class="inline-action"><summary class="btn btn-primary btn-xs">Mark paid</summary><form method="post" action="/admin/payouts/<%= p.id %>/paid"><%- csrfField() %><input class="input mono" name="utr" placeholder="UTR / reference" required><input class="input" type="date" name="paid_on" value="<%= U.today() %>"><button class="btn btn-primary btn-xs" type="submit">Save</button></form></details><% } %>
+        <% if (['requested','approved'].includes(p.status)) { %><details class="inline-action"><summary class="btn btn-danger btn-xs">Reject</summary><form method="post" action="/admin/payouts/<%= p.id %>/reject"><%- csrfField() %><input class="input" name="note" placeholder="Reason" required><button class="btn btn-danger btn-xs" type="submit">Reject</button></form></details><% } %>
+        <a class="btn btn-ghost btn-xs" href="/admin/payouts/<%= p.id %>/payslip">Payslip</a>
+      </div></td>
+    </tr><% }) %></tbody>
+</table></div><% } %>
+<%- include('../partials/app-end') %>

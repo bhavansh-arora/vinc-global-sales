@@ -1,0 +1,253 @@
+<%- include('../partials/head', { title, publicPage: true }) %>
+<body>
+<a class="skip" href="#top">Skip to content</a>
+<%- include('../partials/public-header') %>
+<%
+  const vt = Object.fromEntries(visitTypes.map((t) => [t.key, t.points]));
+  const lc = products.find((p) => p.points_mode === 'fixed');
+  const ex = {
+    first: 12, follow: 20, principal: 6, demo: 4, weeks: 4, enrol: 3,
+  };
+  const exRows = [
+    [`${ex.first} first visits to new schools`, ex.first * (vt.first_visit || 0)],
+    [`${ex.follow} follow-up visits`, ex.follow * (vt.follow_up || 0)],
+    [`${ex.principal} principal meetings`, ex.principal * (vt.principal_meeting || 0)],
+    [`${ex.demo} product demos`, ex.demo * (vt.demo || 0)],
+    [`${ex.weeks} weekly consistency bonuses`, ex.weeks * settings.week_bonus_points],
+    ['Monthly visit target reached', settings.target_visits_bonus],
+  ];
+  if (lc) exRows.push([`${ex.enrol} Learning Centre enrolments`, ex.enrol * lc.points_value]);
+  const exTotal = exRows.reduce((s, r) => s + r[1], 0);
+  const calc = {
+    rate: settings.point_value, week: settings.week_bonus_points, weekDays: settings.week_bonus_days, tv: settings.target_visits, tvb: settings.target_visits_bonus,
+    first: vt.first_visit || 0, follow: vt.follow_up || 0, principal: vt.principal_meeting || 0, demo: vt.demo || 0,
+    pct: (products.find((p) => p.points_mode === 'percent') || {}).points_value || 0, enrol: lc ? lc.points_value : 0,
+  };
+%>
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="label">VINC Global · Sales Partner Programme</p>
+        <h1 id="hero-title"><span class="w">Bring</span> <span class="w" style="--wi:1">skill</span> <span class="w" style="--wi:2">labs</span> <span class="w" style="--wi:3">to</span> <span class="w" style="--wi:4">schools.</span> <em class="w" style="--wi:5">Earn<svg class="scribble" viewBox="0 0 200 24" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 16 C 42 5, 78 21, 118 10 S 176 6, 197 14"/></svg></em> <span class="w" style="--wi:6">as</span> <span class="w" style="--wi:7">you</span> <span class="w" style="--wi:8">go.</span></h1>
+        <p class="lead">Own a district. Meet principals, show them the Kaushal Bodh LMS and VINC's hands-on programmes, and earn points for every visit, demo and school you sign. Cash your points out to your bank every month.</p>
+        <p class="live-chip"><span class="dot" aria-hidden="true"></span><span><b><%= openDistricts %> district<%= openDistricts === 1 ? '' : 's' %> open</b> · first come, first served</span></p>
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="/apply">Apply in 2 minutes <%- icon('arrow', 'arrow') %></a>
+          <a class="btn btn-ghost" href="#earn">See what you can earn</a>
+        </div>
+        <dl class="hero-stats">
+          <div><dt><%= U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0) %></dt><dd>for every point you earn</dd></div>
+          <div><dt>1</dt><dd>district that's all yours, no one else works it</dd></div>
+          <div><dt>Monthly</dt><dd>payouts to your bank account</dd></div>
+        </dl>
+      </div>
+
+      <div class="hero-art" aria-label="An example month for a sales partner">
+        <div class="wallet-card">
+          <div class="wc-head">
+            <span class="avatar">PS</span>
+            <div><b>Priya S.</b><span class="mono small muted">Mysuru · Rising Star</span></div>
+            <span class="chip teal"><span class="dot"></span>Example month</span>
+          </div>
+          <ul class="wc-rows">
+            <% exRows.forEach(function (r, i) { %>
+            <li style="--i:<%= i %>"><span><%= r[0] %></span><b>+<%= U.num(r[1]) %></b></li>
+            <% }) %>
+          </ul>
+          <div class="wc-total">
+            <span>Points this month</span>
+            <b><%= U.num(exTotal) %></b>
+          </div>
+          <div class="wc-cash"><span>Encashed to bank</span><b><%= U.inr(exTotal * settings.point_value) %></b><small>before TDS</small></div>
+        </div>
+        <div class="float-chip fc-1"><%- icon('flame') %> 6-day streak</div>
+        <div class="float-chip fc-2"><%- icon('trophy') %> #3 this month</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="marquee" aria-hidden="true">
+    <div class="marquee-track">
+      <% for (let k = 0; k < 2; k++) { %>
+        <% ['Robotics and automation','Computational thinking','Basic electronics','3D design','Internet of Things','Machine learning','Kaushal Bodh Grades 6–8','Teacher rubrics','Digital portfolios','Capstone projects'].forEach(function (t) { %><span><%= t %></span><% }) %>
+      <% } %>
+    </div>
+  </div>
+
+  <section id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="label">How it works</p><h2 id="how-title">From application to your first payout</h2></div>
+        <p>Everything happens in this portal: your agreement, your training, your schools, your points and your payouts.</p>
+      </div>
+      <ol class="steps-grid">
+        <% [
+          ['user', 'Apply', 'Tell us about yourself and pick the district you know best. Students and fresh graduates welcome.'],
+          ['map', 'Get your district', 'The VINC team approves you, issues your VINC ID and gives you a district that is yours alone.'],
+          ['pen', 'Sign the agreement', 'Read and sign your partner agreement online. You get a signed copy to keep.'],
+          ['book', 'Get certified', 'Short lessons and quizzes on VINC, CBSE skill education and how to pitch. Pass them and earn a welcome bonus.'],
+          ['school', 'Visit schools', 'Meet principals and teachers, run demos, and log every visit and their feedback from your phone.'],
+          ['rupee', 'Encash monthly', 'Points arrive as you work. Once a month, turn them into money in your bank account.'],
+        ].forEach(function (s, i) { %>
+        <li class="card step-card reveal" style="--rd:<%= i * 70 %>ms">
+          <span class="step-n"><%= i + 1 %></span>
+          <span class="step-ic"><%- icon(s[0]) %></span>
+          <h3><%= s[1] %></h3>
+          <p><%= s[2] %></p>
+        </li>
+        <% }) %>
+      </ol>
+    </div>
+  </section>
+
+  <section id="sell" class="band-alt" aria-labelledby="sell-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="label">What you sell</p><h2 id="sell-title">Products schools need this year</h2></div>
+        <p>You won't be cold-selling something nobody asked for. CBSE has made skill education compulsory, and VINC makes it run.</p>
+      </div>
+      <div class="grid grid-2 products">
+        <% products.forEach(function (p, i) { %>
+        <article class="card product-card reveal" style="--rd:<%= i * 80 %>ms">
+          <p class="label"><%= p.price_note %></p>
+          <h3><%= p.name %></h3>
+          <p class="muted"><%= p.description %></p>
+          <p class="earn-line"><%- icon('star') %><span>You earn <b><%= p.points_mode === 'percent' ? `${p.points_value}% of the contract value` : `${U.num(p.points_value)} points ${p.unit_label}` %></b>, more at higher levels.</span></p>
+        </article>
+        <% }) %>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="why-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="label">Why now</p><h2 id="why-title">Every CBSE school in your district is a prospect</h2></div>
+        <p>Most schools have the Kaushal Bodh books. Few have the labs, kits, trained teachers or a way to run, track and grade it all.</p>
+      </div>
+      <ol class="timeline">
+        <% [
+          ['Oct 2025', 'Skill-81/2025', 'Kaushal Bodh skill education is made mandatory in Grades 6–8.'],
+          ['Mar 2026', 'Skill-13/2026', 'Guidelines for Composite Skill Labs in every school.'],
+          ['2026–27', 'Live', 'Kaushal Bodh is in the timetable. Grades 6, 7 and 8 are live on VINC Lab.'],
+          ['Nov 2026', 'Opening', 'The VINC Learning Centre opens its doors in Bengaluru.'],
+          ['Aug 2027', 'Deadline', 'Composite Skill Labs are due in all existing CBSE schools.'],
+        ].forEach(function (t, i) { %>
+        <li class="reveal" style="--rd:<%= i * 80 %>ms"><span class="tl-when mono"><%= t[0] %></span><b><%= t[1] %></b><p><%= t[2] %></p></li>
+        <% }) %>
+      </ol>
+    </div>
+  </section>
+
+  <section id="earn" class="band-alt" aria-labelledby="earn-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="label">How you earn</p><h2 id="earn-title">Points for the work, bigger points for the wins</h2></div>
+        <p>These are the live rates in the portal today. 1 point = <%= U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0) %>.</p>
+      </div>
+      <div class="grid grid-3 earn-grid">
+        <div class="card">
+          <h3>Every visit counts</h3>
+          <table class="t points-table"><tbody>
+            <% visitTypes.forEach(function (t) { %><tr><td><%= t.label %></td><td class="num"><b>+<%= U.num(t.points) %></b></td></tr><% }) %>
+            <tr><td>Adding a new school</td><td class="num"><b>+<%= U.num(settings.new_lead_points) %></b></td></tr>
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>Bonuses</h3>
+          <ul class="bonus-list">
+            <li><%- icon('flame') %><span><b>+<%= U.num(settings.week_bonus_points) %></b> when you log visits on <%= settings.week_bonus_days %> days in a week</span></li>
+            <li><%- icon('target') %><span><b>+<%= U.num(settings.target_visits_bonus) %></b> for hitting your monthly visit target</span></li>
+            <li><%- icon('deal') %><span><b>+<%= U.num(settings.target_deals_bonus) %></b> for hitting your monthly deals target</span></li>
+            <li><%- icon('gift') %><span><b>+<%= U.num(settings.referral_bonus) %></b> when a friend you refer closes their first deal</span></li>
+            <li><%- icon('shield') %><span><b>+<%= U.num(settings.certification_bonus) %></b> welcome bonus when you get certified</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Level up</h3>
+          <p class="muted small">Your lifetime points set your level. Higher levels multiply the points on every deal.</p>
+          <ol class="ladder">
+            <% levels.forEach(function (l, i) { %>
+            <li style="--i:<%= i %>"><span class="lv-dot"></span><b><%= l.name %></b><span class="mono small"><%= U.num(l.min) %>+ pts</span><span class="chip<%= l.mult > 1 ? ' teal' : '' %>">×<%= l.mult %></span></li>
+            <% }) %>
+          </ol>
+        </div>
+      </div>
+
+      <div class="card calc" id="calc" data-calc="<%= JSON.stringify(calc) %>">
+        <div class="calc-in">
+          <h3>Estimate your month</h3>
+          <label class="range"><span>School visits per week <output data-out="visits">10</output></span><input type="range" min="0" max="30" value="10" data-in="visits"></label>
+          <label class="range"><span>Demos per month <output data-out="demos">4</output></span><input type="range" min="0" max="20" value="4" data-in="demos"></label>
+          <% if (calc.enrol) { %><label class="range"><span>Learning Centre enrolments per month <output data-out="enrols">2</output></span><input type="range" min="0" max="20" value="2" data-in="enrols"></label><% } %>
+          <% if (calc.pct) { %><label class="range"><span>LMS contract value signed per month <output data-out="contract">₹0</output></span><input type="range" min="0" max="500000" step="25000" value="0" data-in="contract"></label><% } %>
+        </div>
+        <div class="calc-out">
+          <span class="label">Estimated monthly earnings</span>
+          <b class="calc-total" data-out="total">₹0</b>
+          <span class="muted small" data-out="points">0 points</span>
+          <p class="fine">An estimate from today's rates, at Rookie level, before TDS. Real earnings depend on your work and on deals the VINC team confirms.</p>
+          <a class="btn btn-amber" href="/apply">Start earning <%- icon('arrow', 'arrow') %></a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="why-you-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="label">Built for go-getters</p><h2 id="why-you-title">More than pocket money</h2></div>
+        <p>A real sales role with real schools, on your own schedule, that looks great on your CV.</p>
+      </div>
+      <div class="grid grid-3 perks">
+        <% [
+          ['clock', 'Your hours', 'Work around college or another job. Schools are open on weekdays; plan your week your way.'],
+          ['map', 'Your territory', 'Exclusive district: every school you open stays yours while you are a partner.'],
+          ['shield', 'Certified training', 'Learn consultative selling and skill education. Earn a VINC certificate.'],
+          ['trophy', 'Leaderboard', 'See where you rank each month and climb from Rookie to Legend.'],
+          ['gift', 'Refer friends', 'Bring in friends for other districts and earn when they close their first deal.'],
+          ['wallet', 'Transparent wallet', 'Every point is itemised. Payslips with TDS for every payout.'],
+        ].forEach(function (p, i) { %>
+        <div class="perk reveal" style="--rd:<%= i * 60 %>ms"><span class="perk-ic"><%- icon(p[0]) %></span><div><b><%= p[1] %></b><p><%= p[2] %></p></div></div>
+        <% }) %>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="band-alt" aria-labelledby="faq-title">
+    <div class="wrap faq-wrap">
+      <div><p class="label">Questions</p><h2 id="faq-title">Good to know</h2><p class="muted">Anything else? Write to <a href="mailto:<%= settings.support_email %>"><%= settings.support_email %></a>.</p></div>
+      <div class="faq">
+        <% [
+          ['Who can apply?', 'Anyone 18 or older who is comfortable talking to school principals: college students, recent graduates and working people who want to earn on the side. Speaking the local language helps a lot.'],
+          ['Is this a job?', 'No. You join as an independent sales partner under a written agreement. You choose your hours and you are paid for results through points, not a salary.'],
+          ['What does "exclusive district" mean?', 'While you are a partner, nobody else can register schools or log visits in your district. In return you work only there. Your schools stay with you.'],
+          ['How do points become money?', `Each point is worth ${U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0)}. Once a month you request an encashment from your wallet (minimum ${U.inr(settings.min_encash)}), and VINC pays it to your bank by the ${settings.payout_day}th of the next month. TDS is deducted as the law requires and shown on your payslip.`],
+          ['What do I need for payouts?', 'Your PAN, a bank account in your name (with a cancelled cheque or passbook page) and an ID proof. You upload them in your profile, once.'],
+          ['Do I need sales experience?', 'No. The training in the portal covers VINC, why schools need it now and a step-by-step visit playbook. You start working once you pass it.'],
+          ['What if I want to stop?', 'Send an exit request from your profile, hand over your open schools and sign the exit declaration. Your approved points are settled in a final payout.'],
+        ].forEach(function (f) { %>
+        <details><summary><%= f[0] %><%- icon('plus') %></summary><p><%= f[1] %></p></details>
+        <% }) %>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta band-dark" aria-labelledby="cta-title">
+    <span class="cta-orb a" aria-hidden="true"></span><span class="cta-orb b" aria-hidden="true"></span>
+    <div class="wrap">
+      <p class="label">Your district is waiting</p>
+      <h2 id="cta-title">Claim your district before someone else does</h2>
+      <p class="lead" style="margin-inline:auto"><%= openDistricts %> of <%= districts.length %> districts are open right now.</p>
+      <div class="btn-row" style="justify-content:center;margin-top:22px">
+        <a class="btn btn-amber" href="/apply">Apply now <%- icon('arrow', 'arrow') %></a>
+        <a class="btn btn-ghost on-dark" href="/login">I already have an account</a>
+      </div>
+    </div>
+  </section>
+</main>
+<%- include('../partials/public-footer') %>
+<%- include('../partials/scripts') %>
+</body>
+</html>
