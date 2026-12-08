@@ -130,6 +130,8 @@ EOF
   NEW_KEY=1
   info "Created, with port $PORT and a new encryption key."
 fi
+APP_HOST="$(sed -n 's/^HOST=//p' "$ENV_FILE" | tail -1)"; APP_HOST="${APP_HOST:-127.0.0.1}"
+CHECK_HOST="$APP_HOST"; [ "$APP_HOST" = "0.0.0.0" ] && CHECK_HOST=127.0.0.1
 
 # ---------------------------------------------------------------------------------------------
 say "Installing the new version"
@@ -175,7 +177,7 @@ systemctl daemon-reload
 
 healthy() {
   for _ in $(seq 1 20); do
-    "$NODE" -e "fetch('http://127.0.0.1:$PORT/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" && return 0
+    "$NODE" -e "fetch('http://$CHECK_HOST:$PORT/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" && return 0
     sleep 1
   done
   return 1
@@ -367,8 +369,19 @@ EOF
     ;;
   panel) ;;
   *)
-    warn "No running nginx, Caddy or Apache was found (sites may run in Docker)."
-    warn "Point $DOMAIN at http://127.0.0.1:$PORT in whatever serves your other sites."
+    warn "No running nginx, Caddy or Apache was found."
+    LISTENERS="$(ss -Hltnp '( sport = :80 or sport = :443 )' 2>/dev/null | awk '{print $4, $6}' | sort -u)"
+    if [ -n "$LISTENERS" ]; then
+      info "Ports 80 and 443 are served by:"
+      printf '      %s\n' "$LISTENERS"
+    else
+      warn "Nothing is listening on ports 80 or 443."
+    fi
+    if command -v docker >/dev/null && docker ps >/dev/null 2>&1; then
+      CONTAINERS="$(docker ps --format '{{.Names}} ({{.Image}}) {{.Ports}}' | grep -E ':(80|443)->' || true)"
+      [ -n "$CONTAINERS" ] && { info "Docker containers on ports 80 and 443:"; printf '      %s\n' "$CONTAINERS"; }
+    fi
+    warn "Point $DOMAIN at http://$APP_HOST:$PORT in whatever serves your other sites."
     ;;
 esac
 
@@ -379,10 +392,22 @@ ADMINS="$(in_app "$NODE" -e \
 if [ "$ADMINS" != "0" ]; then
   info "$ADMINS admin account(s) exist."
 elif [ "$TTY" = 1 ]; then
-  read -rp "    Email for the first admin: " AEMAIL
-  read -rp "    Name: " ANAME
-  in_app "$NODE" scripts/create-admin.js --email "$AEMAIL" --name "${ANAME:-VINC Admin}" \
-    || warn "No admin created. Run this installer again to try once more."
+  # Drop anything typed while the install ran (an Enter pressed while waiting), so it isn't
+  # taken as the answer.
+  while read -r -t 0.3 -n 4096 _ </dev/tty; do :; done 2>/dev/null || true
+  AEMAIL=""
+  for _ in 1 2 3; do
+    read -rp "    Email for the first admin: " AEMAIL </dev/tty || true
+    [[ "$AEMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] && break
+    warn "Please enter an email address, like name@vinc-global.com."; AEMAIL=""
+  done
+  if [ -n "$AEMAIL" ]; then
+    read -rp "    Name: " ANAME </dev/tty || true
+    in_app "$NODE" scripts/create-admin.js --email "$AEMAIL" --name "${ANAME:-VINC Admin}" </dev/tty \
+      || warn "No admin created. Run this installer again to try once more."
+  else
+    warn "No admin created. Run this installer again to try once more."
+  fi
 else
   warn "No admin yet. Run this installer again from a terminal to create one."
 fi
