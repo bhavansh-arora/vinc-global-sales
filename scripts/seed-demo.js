@@ -8,6 +8,10 @@ const path = require('path');
 const config = require('../src/config');
 
 const RESET = process.argv.includes('--reset');
+if (config.isProd && !process.argv.includes('--allow-production')) {
+  console.error('NODE_ENV is production: demo data is not loaded here. Use a local copy to try the demo.');
+  process.exit(1);
+}
 if (RESET) {
   for (const f of [config.dbFile, `${config.dbFile}-wal`, `${config.dbFile}-shm`]) fs.rmSync(f, { force: true });
   for (const sub of fs.readdirSync(config.uploadDir)) {

@@ -80,19 +80,43 @@ npm test
 
 runs the test suite: the points rules, plus the full journey over HTTP (apply, approve, sign, train, visit, KYC, payout, exit), and the CSRF and access checks.
 
-## Deploy
+## Deploy to sales.vinc-global.com
 
-A small VPS is enough; the database is a single SQLite file.
+The installer is built for a server that already hosts other sites. It adds only its own pieces and leaves everything else alone:
+- a `vinc-sales` system user and `/opt/vinc-sales`, with the code, the data and the app's own copy of Node.js 22, so other sites' Node versions are never touched;
+- one systemd service, listening on 127.0.0.1 on the first free port from 3100;
+- one site for the domain in whichever web server is running: nginx, Caddy or Apache. The site is checked before the server reloads and removed again if the check fails. HTTPS comes from certbot (nginx, Apache) or from Caddy itself;
+- a nightly database backup.
 
-1. Copy the project to `/opt/vinc-sales`, run `npm ci --omit=dev`, and create a `vinc` user that owns `data/`.
-2. Copy `.env.example` to `.env`. Set `NODE_ENV=production`, `TRUST_PROXY=1`, `PUBLIC_URL`, and a `DATA_KEY`, and **store a copy of the key somewhere safe**.
-3. Create the first admin with `npm run create-admin -- --email ...`.
-4. Install the service from `deploy/vinc-sales.service` and put Caddy in front with `deploy/Caddyfile`. Caddy handles HTTPS. The app only listens on 127.0.0.1.
+If a hosting panel (cPanel, Plesk, CloudPanel, HestiaCP, aaPanel and others) is found, the installer does not touch the web server. It tells you which address to proxy to from the panel instead.
 
-**Backups.** Everything lives in `data/`:
-- `vinc-sales.db`: run `npm run backup` (safe while the app is running) on a schedule.
-- `uploads/`: agreements, signed copies, KYC scans, training files. Copy it with the database.
-- the `DATA_KEY`: PAN and bank account numbers are encrypted with it (AES-256-GCM). Without the key those fields cannot be read.
+**1. DNS.** Add an `A` record for `sales` in the vinc-global.com DNS, pointing at the VPS's IP address. Do this first, so the HTTPS certificate can be issued.
+
+**2. Deploy from your computer**, in the project folder:
+
+```bash
+./deploy/push.sh user@your-vps-ip --email you@vinc-global.com
+```
+
+This copies the project over SSH and runs `deploy/install.sh` with sudo. On the first run it asks for the first admin's email, name and password. The email after `--email` is for Let's Encrypt certificate expiry notices.
+
+**3. Save the encryption key.** The first run creates `/opt/vinc-sales/.env` with a new `DATA_KEY`. Copy that key into your password manager.
+
+**Updating.** Run the same `push.sh` command again. Data and settings are kept, and if the new version does not start, the previous one is put back automatically.
+
+**Useful commands on the server:**
+- Logs: `journalctl -u vinc-sales -f`
+- Restart: `sudo systemctl restart vinc-sales`
+- Settings: `sudo nano /opt/vinc-sales/.env`, then restart
+
+**Backups.** Everything lives in `/opt/vinc-sales/data`:
+- `vinc-sales.db` is copied nightly to `data/backups`, and 14 days are kept. You can also run `npm run backup` by hand.
+- `uploads/` holds agreements, signed copies, KYC scans and training files.
+- the `DATA_KEY` in `.env`: PAN and bank account numbers are encrypted with it (AES-256-GCM). Without the key those fields cannot be read.
+
+Copy all three off the server regularly: a backup on the same disk doesn't protect against losing the server.
+
+`deploy/Caddyfile` and `deploy/vinc-sales.service` are examples for setting the app up by hand instead.
 
 ## Security notes
 
