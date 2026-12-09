@@ -75,8 +75,14 @@ function askHidden(question) {
     let value = '';
     // A paste (or fast typing) arrives as one chunk that can include the Enter, so go through
     // it character by character.
+    // Terminal escape sequences (arrow keys, or the markers some terminals wrap around a paste)
+    // are skipped, so they never end up inside the password.
+    let esc = 0; // 0 = normal, 1 = after ESC, 2 = inside ESC [ … sequence
     const onData = (chunk) => {
       for (const ch of chunk) {
+        if (esc === 1) { esc = ch === '[' || ch === 'O' ? 2 : 0; continue; }
+        if (esc === 2) { if (ch >= '@' && ch <= '~') esc = 0; continue; }
+        if (ch === '\u001b') { esc = 1; continue; }
         if (ch === '\r' || ch === '\n' || ch === '\u0004') {
           stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); stdout.write('\n'); resolve(value);
           return;
@@ -93,7 +99,42 @@ function askHidden(question) {
   });
 }
 
+/** Print every admin account and the names it can log in with. */
+function listAdmins() {
+  const rows = db.prepare("SELECT id, name, email, vinc_id, status, last_login_at FROM users WHERE role = 'admin' ORDER BY id").all();
+  if (!rows.length) { console.log('There are no admin accounts yet.'); return; }
+  console.log(`${rows.length} admin account${rows.length === 1 ? '' : 's'}:`);
+  for (const r of rows) {
+    const short = r.vinc_id && !r.vinc_id.startsWith('VG-') ? r.vinc_id.toLowerCase() : null;
+    console.log(`  ${r.email}  ·  log in with: ${r.email}${short ? ` or "${short}"` : ''}${r.vinc_id && !short ? ` or ${r.vinc_id}` : ''}  ·  ${r.status}  ·  last login: ${r.last_login_at || 'never'}`);
+  }
+}
+
+/** Ask for a login and password and say whether the site would accept them, exactly as /login does. */
+async function checkLogin() {
+  process.stdout.write('Email or login ID: ');
+  const login = (await askLine()).trim();
+  const password = await askHidden('Password: ');
+  const user = db.prepare('SELECT * FROM users WHERE email = ? OR vinc_id = ?').get(login.toLowerCase(), login.toUpperCase());
+  if (!user) { console.log(`No account uses "${login}". Run --list to see the admin logins.`); process.exit(1); }
+  if (!bcrypt.compareSync(password, user.password_hash)) {
+    console.log(`"${login}" is ${user.email}, but that password doesn't match (you typed ${password.length} characters). Set it again with --email ${user.email}.`);
+    process.exit(1);
+  }
+  console.log(`OK: "${login}" and that password log in as ${user.email} (${user.role}${user.status !== 'active' ? `, status ${user.status}` : ''}).`);
+}
+
+function askLine() {
+  return new Promise((resolve) => {
+    process.stdin.resume();
+    process.stdin.setEncoding('utf8');
+    process.stdin.once('data', (d) => { process.stdin.pause(); resolve(String(d).split(/\r?\n/)[0]); });
+  });
+}
+
 async function main() {
+  if (process.argv.includes('--list')) return listAdmins();
+  if (process.argv.includes('--check')) return checkLogin();
   let email = arg('email');
   const name = arg('name') || 'VINC Admin';
   const loginId = arg('id');
@@ -107,6 +148,8 @@ async function main() {
   }
   if (!email) {
     console.log('Usage: npm run create-admin -- --email you@example.com [--name "Your Name"] [--id admin]');
+    console.log('       npm run create-admin -- --list      (show admin accounts and their logins)');
+    console.log('       npm run create-admin -- --check     (test a login and password)');
     process.exit(1);
   }
   if (loginId) {
