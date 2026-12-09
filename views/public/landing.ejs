@@ -38,7 +38,7 @@
         </div>
         <dl class="hero-stats">
           <div><dt><%= U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0) %></dt><dd>for every point you earn</dd></div>
-          <div><dt>1</dt><dd>district that's all yours, no one else works it</dd></div>
+          <div><dt><%= U.num(cap.maxSeats) %></dt><dd>partner seats across <%= U.num(cap.maxCities) %> cities</dd></div>
           <div><dt>Monthly</dt><dd>payouts to your bank account</dd></div>
         </dl>
       </div>
@@ -84,8 +84,8 @@
       </div>
       <ol class="steps-grid">
         <% [
-          ['user', 'Apply', 'Tell us about yourself and pick the district you know best. Students and fresh graduates welcome.'],
-          ['map', 'Get your district', 'The VINC team approves you, issues your VINC ID and gives you a district that is yours alone.'],
+          ['user', 'Apply', 'Tell us about yourself and pick the city you know best. Students and fresh graduates welcome.'],
+          ['map', 'Get your seat', 'The VINC team approves you, issues your VINC ID and gives you a seat in your city. The schools you open are yours alone.'],
           ['pen', 'Sign the agreement', 'Read and sign your partner agreement online. You get a signed copy to keep.'],
           ['book', 'Get certified', 'Short lessons and quizzes on VINC, CBSE skill education and how to pitch. Pass them and earn a welcome bonus.'],
           ['school', 'Visit schools', 'Meet principals and teachers, run demos, and log every visit and their feedback from your phone.'],
@@ -124,7 +124,7 @@
   <section aria-labelledby="why-title">
     <div class="wrap">
       <div class="section-head">
-        <div><p class="label">Why now</p><h2 id="why-title">Every CBSE school in your district is a prospect</h2></div>
+        <div><p class="label">Why now</p><h2 id="why-title">Every CBSE school in your city is a prospect</h2></div>
         <p>Most schools have the Kaushal Bodh books. Few have the labs, kits, trained teachers or a way to run, track and grade it all.</p>
       </div>
       <ol class="timeline">

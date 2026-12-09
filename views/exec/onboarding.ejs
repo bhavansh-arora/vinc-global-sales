@@ -25,11 +25,11 @@
   </div>
   <div class="stack">
     <div class="card">
-      <h3>Your district</h3>
+      <h3>Your city</h3>
       <% if (ob.districts.length) { %>
         <% ob.districts.forEach(function (d) { %><p class="district-pill"><%- icon('map') %><b><%= d.name %></b><span class="muted small"><%= d.state %></span></p><% }) %>
         <p class="muted small">Only you can register schools and log visits here.</p>
-      <% } else { %><p class="muted">The admin will assign your district shortly.</p><% } %>
+      <% } else { %><p class="muted">The admin will assign your city shortly.</p><% } %>
     </div>
     <div class="card">
       <h3>Earn while you learn</h3>

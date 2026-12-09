@@ -10,7 +10,7 @@
   <% if (canWork.ok) { %><a class="btn btn-primary btn-sm" href="/app/schools/new"><%- icon('plus') %>Add school</a><% } %>
 </div>
 <% if (!schools.length) { %>
-  <div class="card empty"><p><%= q || stage ? 'No schools match.' : 'No schools yet. Add the schools in your district you plan to visit.' %></p><% if (canWork.ok && !q && !stage) { %><a class="btn btn-primary btn-sm" href="/app/schools/new">Add your first school</a><% } %></div>
+  <div class="card empty"><p><%= q || stage ? 'No schools match.' : 'No schools yet. Add the schools in your city you plan to visit.' %></p><% if (canWork.ok && !q && !stage) { %><a class="btn btn-primary btn-sm" href="/app/schools/new">Add your first school</a><% } %></div>
 <% } else { %>
 <div class="table-wrap"><table class="t">
   <thead><tr><th>School</th><th>Stage</th><th>Contact</th><th class="num">Visits</th><th>Last visit</th><th>Follow-up</th><th></th></tr></thead>

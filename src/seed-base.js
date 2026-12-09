@@ -137,9 +137,9 @@ Log the visit **the same day**: who you met, what they said, interest level, obj
   },
   {
     title: 'Code of conduct, exclusivity and payouts', category: 'Rules', minutes: 8, sort: 4,
-    summary: 'Your district, honest logging, pricing rules, client data and how points become money.',
-    body: `## Your district is yours
-You work only in the district(s) assigned to you. Nobody else can register schools or log visits there, and you cannot work in theirs. If a school outside your district contacts you, pass it to the admin.
+    summary: 'Your city and your schools, honest logging, pricing rules, client data and how points become money.',
+    body: `## Your city and your schools
+You work only in the city (or cities) assigned to you. Bigger cities have a few VINC partners; each school belongs to the partner who opens it, and nobody else can log visits or deals there. Don't approach a school another partner already works. If a school outside your city contacts you, pass it to the admin.
 
 ## Honest logging
 Every visit you log must be real: a real school, a real person, real feedback. Fake or copied visits are removed, their points are cancelled, and it ends your engagement.
