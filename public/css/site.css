@@ -95,3 +95,50 @@ section { padding: clamp(64px, 9vw, 112px) 0; position: relative; }
 .cta-orb.a { width: 320px; height: 320px; left: -80px; top: -60px; background: var(--amber); }
 .cta-orb.b { width: 260px; height: 260px; right: -60px; bottom: -80px; background: var(--teal); animation-delay: -3s; }
 
+.district-hint { display: flex; gap: 8px; align-items: flex-start; margin: -6px 0 16px; color: var(--ink-2); font-size: .875rem; line-height: 1.45; }
+.district-hint svg { width: 18px; height: 18px; flex: none; color: var(--teal); margin-top: 1px; }
+
+/* ---------- 3D landing (client/scene3d.js draws the canvases; without WebGL they stay empty) ---------- */
+.hero::after { content: ""; position: absolute; inset: -20% -10% auto auto; width: 70%; height: 120%; z-index: -3; pointer-events: none;
+  background: radial-gradient(closest-side at 62% 42%, color-mix(in srgb, var(--teal) 20%, transparent), transparent 70%),
+              radial-gradient(closest-side at 78% 70%, color-mix(in srgb, var(--amber) 22%, transparent), transparent 70%); filter: blur(10px); }
+.hero-art { min-height: clamp(440px, 46vw, 600px); perspective: 1300px; isolation: isolate; }
+.hero-3d { position: absolute; inset: -16% -24% -16% -14%; z-index: -1; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent), linear-gradient(transparent, #000 9%, #000 91%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent), linear-gradient(transparent, #000 9%, #000 91%, transparent);
+  mask-composite: intersect; animation: vg-fade 1.6s var(--ease-out) .15s backwards; }
+.hero-3d canvas, .coins-3d canvas { display: block; width: 100%; height: 100%; }
+.hero-art.has-3d { place-items: end start; padding-bottom: 3%; }
+.hero-art.has-3d .wallet-card { width: min(330px, 100%); transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 5deg)) rotateY(var(--ry, -13deg)); transition: transform .5s var(--ease-out);
+  background: color-mix(in srgb, var(--card) 86%, transparent); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: var(--shadow-lg), 0 0 0 1px color-mix(in srgb, var(--amber) 16%, transparent); }
+.hero-art.has-3d .fc-1 { right: auto; left: -4%; top: 3%; }
+.hero-art.has-3d .wallet-card { padding: 16px 18px; }
+.hero-art.has-3d .wc-head { margin-bottom: 8px; flex-wrap: wrap; row-gap: 6px; }
+.hero-art.has-3d .wc-head .mono { white-space: nowrap; }
+.hero-art.has-3d .wc-rows li { padding: 4px 0; font-size: .875rem; }
+.hero-art.has-3d .wc-total { margin-top: 8px; }
+.hero-art.has-3d .wc-total b { font-size: 1.5rem; }
+.hero-art.has-3d .wc-cash { padding: 10px 14px; }
+.hero-art.has-3d .wc-cash b { font-size: 1.45rem; }
+.hero-art.has-3d .fc-2 { left: auto; right: 0; bottom: 14%; }
+@media (max-width: 900px) {
+  .hero-art.has-3d { place-items: end center; padding-top: clamp(220px, 58vw, 320px); }
+  .hero-art.has-3d .wallet-card { --ry: 0deg; --rx: 4deg; }
+  .hero-3d { inset: -6% -14% 30% -14%; }
+}
+
+/* Cards lean toward the pointer, with a soft sheen (app.js sets the variables). */
+[data-tilt] { transform: perspective(900px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)) translateY(var(--tz, 0px));
+  transition: transform .45s var(--ease-out), box-shadow .45s var(--ease-out), opacity .8s var(--ease-out), translate .8s var(--ease-out); }
+[data-tilt].tilting { transition: transform .12s linear, box-shadow .3s ease, opacity .8s var(--ease-out), translate .8s var(--ease-out); box-shadow: var(--shadow-lg); }
+.card[data-tilt]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s ease;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--amber) 14%, transparent), transparent 45%); }
+.card[data-tilt].tilting::after { opacity: 1; }
+.product-card { position: relative; }
+
+/* Coins behind the closing call to action */
+.coins-3d { position: absolute; inset: 0; z-index: -1; pointer-events: none; animation: vg-fade 1.6s var(--ease-out) backwards; }
+@media (prefers-reduced-motion: reduce) { [data-tilt], .hero-art.has-3d .wallet-card { transform: none !important; } }

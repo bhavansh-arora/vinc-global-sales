@@ -14,7 +14,15 @@
     <dl class="kv">
       <dt>Applied</dt><dd><%= U.fmtDateTime(u.created_at) %></dd>
       <dt>Occupation</dt><dd><%= u.occupation %><%= u.college ? ` · ${u.college}` : '' %></dd>
-      <dt>District wanted</dt><dd><%= preferred ? `${preferred.name}${preferred.exec_id ? ' (now taken)' : ''}` : 'Open to suggestions' %></dd>
+      <dt>District wanted</dt><dd><%= preferred ? `${preferred.name}, ${preferred.state}${preferred.exec_id ? ' (now taken)' : ''}` : (u.pref_district ? `${u.pref_district}, ${u.pref_state}` : 'Open to suggestions') %>
+        <% if (!preferred && u.pref_district) { %>
+        <form method="post" action="/admin/districts" class="inline-form"><%- csrfField() %>
+          <input type="hidden" name="name" value="<%= u.pref_district %>"><input type="hidden" name="state" value="<%= u.pref_state %>">
+          <input type="hidden" name="back" value="/admin/partners/<%= u.id %>">
+          <span class="muted small">Not a VINC territory yet.</span> <button class="btn btn-soft btn-xs" type="submit"><%- icon('plus') %>Add it as a territory</button>
+        </form>
+        <% } %>
+      </dd>
       <% if (referrer) { %><dt>Referred by</dt><dd><a href="/admin/partners/<%= referrer.id %>"><%= referrer.name %></a> <span class="mono small"><%= referrer.vinc_id %></span></dd><% } %>
     </dl>
     <% if (u.about) { %><p class="feedback">“<%= u.about %>”</p><% } %>
@@ -27,7 +35,7 @@
       <% if (!freeDistricts.length) { %><p class="notice warn">No free districts. Add one under Districts first.</p><% } %>
       <div class="check-list scroll">
         <% let st = null; freeDistricts.forEach(function (d) { if (d.state !== st) { st = d.state; %><p class="label" style="margin:8px 0 4px"><%= st %></p><% } %>
-        <label class="check"><input type="checkbox" name="districts" value="<%= d.id %>"<%= preferred && preferred.id === d.id ? ' checked' : '' %>> <%= d.name %></label>
+        <label class="check"><input type="checkbox" name="districts" value="<%= d.id %>"<%= (preferred && preferred.id === d.id) || (!preferred && u.pref_district && d.state === u.pref_state && U.nameKey(d.name) === U.nameKey(u.pref_district)) ? ' checked' : '' %>> <%= d.name %></label>
         <% }) %>
       </div>
       <button class="btn btn-primary" type="submit"<%= freeDistricts.length ? '' : ' disabled' %>><%- icon('check') %>Approve</button>

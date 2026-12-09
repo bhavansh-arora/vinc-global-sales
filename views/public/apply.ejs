@@ -17,17 +17,34 @@
           <label class="field"><span>Mobile number</span><input class="input" name="phone" value="<%= form.phone || '' %>" inputmode="tel" autocomplete="tel" placeholder="98765 43210" required><%- fe('phone') %></label>
         </div>
         <label class="field"><span>Email</span><input class="input" type="email" name="email" value="<%= form.email || '' %>" autocomplete="email" required><%- fe('email') %></label>
+        <% const curState = states.find((x) => x.name === form.state); %>
         <div class="form-row">
-          <label class="field"><span>City you live in</span><input class="input" name="city" value="<%= form.city || '' %>" autocomplete="address-level2" required><%- fe('city') %></label>
-          <label class="field"><span>District you'd like <span class="hint">optional</span></span>
-            <select class="input" name="district">
-              <option value="">Let VINC suggest</option>
-              <% let st = null; districts.forEach(function (d) { if (d.state !== st) { if (st) { %></optgroup><% } st = d.state; %><optgroup label="<%= st %>"><% } %>
-                <option value="<%= d.id %>"<%= Number(form.district) === d.id ? ' selected' : '' %><%= d.exec_id ? ' disabled' : '' %>><%= d.name %><%= d.exec_id ? ' (taken)' : '' %></option>
-              <% }); if (st) { %></optgroup><% } %>
-            </select>
+          <label class="field"><span>State</span>
+            <select class="input" name="state" data-state-select required>
+              <option value="">Choose your state</option>
+              <% states.forEach(function (st) { const open = st.territories.filter((t) => !t.taken).length; %>
+                <option value="<%= st.name %>"<%= form.state === st.name ? ' selected' : '' %>><%= st.name %><%= open ? ` · ${open} open` : '' %></option>
+              <% }) %>
+            </select><%- fe('state') %>
+          </label>
+          <label class="field"><span>District</span>
+            <select class="input" name="district" data-district-select required>
+              <option value=""><%= curState ? 'Choose your district' : 'Choose your state first' %></option>
+              <% if (curState) { %>
+                <% if (curState.territories.length) { %><optgroup label="VINC territories"><% curState.territories.forEach(function (t) { %>
+                  <option value="t:<%= t.id %>"<%= form.district === `t:${t.id}` ? ' selected' : '' %><%= t.taken ? ' disabled' : '' %>><%= t.name %> · <%= t.taken ? 'taken' : 'open' %></option>
+                <% }) %></optgroup><% } %>
+                <% if (curState.others.length) { %><optgroup label="<%= curState.territories.length ? 'Other districts' : 'Districts' %>"><% curState.others.forEach(function (n) { %>
+                  <option value="n:<%= n %>"<%= form.district === `n:${n}` ? ' selected' : '' %>><%= n %></option>
+                <% }) %></optgroup><% } %>
+              <% } %>
+              <option value="other"<%= form.district === 'other' ? ' selected' : '' %>>My district isn't listed</option>
+            </select><%- fe('district') %>
           </label>
         </div>
+        <label class="field" data-district-other><span>Your district</span><input class="input" name="district_other" value="<%= form.district_other || '' %>" placeholder="Type the name of your district"><%- fe('district_other') %></label>
+        <p class="hint district-hint" data-district-hint><%- icon('map') %><span>Open VINC territories are listed first. A territory is exclusive: once a partner has it, nobody else can work there.</span></p>
+        <label class="field"><span>City or town you live in</span><input class="input" name="city" value="<%= form.city || '' %>" autocomplete="address-level2" required><%- fe('city') %></label>
         <div class="form-row">
           <label class="field"><span>You are a…</span>
             <select class="input" name="occupation" required>
@@ -51,6 +68,7 @@
     </div>
   </div>
 </div>
+<script type="application/json" id="apply-states"><%- JSON.stringify(states).replace(/</g, '\\u003c') %></script>
 <%- include('../partials/scripts') %>
 </body>
 </html>

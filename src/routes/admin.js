@@ -655,16 +655,19 @@ router.get('/districts', (req, res) => {
       (SELECT COUNT(*) FROM schools s WHERE s.district_id = d.id AND s.stage = 'won') AS won,
       (SELECT COUNT(*) FROM users a WHERE a.preferred_district_id = d.id AND a.status = 'applied') AS applicants
     FROM districts d LEFT JOIN users u ON u.id = d.exec_id ORDER BY d.state, d.name`).all();
-  res.render('admin/districts', { title: 'Districts', rows });
+  res.render('admin/districts', { title: 'Districts', rows, states: require('../india').STATE_NAMES });
 });
 
 router.post('/districts', (req, res) => {
   const name = U.str(req.body.name, 80);
   const state = U.str(req.body.state, 60);
   if (!name || !state) { bad(req, 'Enter the district / city zone and the state.'); return res.redirect('/admin/districts'); }
-  try { db.prepare('INSERT INTO districts (name, state, notes) VALUES (?,?,?)').run(name, state, U.str(req.body.notes, 300) || null); } catch { bad(req, 'That district already exists.'); return res.redirect('/admin/districts'); }
-  ok(req, `${name} added.`);
-  res.redirect('/admin/districts');
+  const back = U.str(req.body.back, 100);
+  const to = /^\/admin\/partners\/\d+$/.test(back) ? back : '/admin/districts';
+  try { db.prepare('INSERT INTO districts (name, state, notes) VALUES (?,?,?)').run(name, state, U.str(req.body.notes, 300) || null); } catch { bad(req, 'That district already exists.'); return res.redirect(to); }
+  log(req, 'district.added', 'district', null, `${name}, ${state}`);
+  ok(req, `${name} added as a territory.`);
+  res.redirect(to);
 });
 
 router.post('/districts/:id', (req, res) => {

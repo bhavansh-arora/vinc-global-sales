@@ -44,7 +44,8 @@
       </div>
 
       <div class="hero-art" aria-label="An example month for a sales partner">
-        <div class="wallet-card">
+        <div class="hero-3d" aria-hidden="true"><canvas data-hero-3d></canvas></div>
+        <div class="wallet-card" data-tilt-card>
           <div class="wc-head">
             <span class="avatar">PS</span>
             <div><b>Priya S.</b><span class="mono small muted">Mysuru · Rising Star</span></div>
@@ -90,7 +91,7 @@
           ['school', 'Visit schools', 'Meet principals and teachers, run demos, and log every visit and their feedback from your phone.'],
           ['rupee', 'Encash monthly', 'Points arrive as you work. Once a month, turn them into money in your bank account.'],
         ].forEach(function (s, i) { %>
-        <li class="card step-card reveal" style="--rd:<%= i * 70 %>ms">
+        <li class="card step-card reveal" data-tilt style="--rd:<%= i * 70 %>ms">
           <span class="step-n"><%= i + 1 %></span>
           <span class="step-ic"><%- icon(s[0]) %></span>
           <h3><%= s[1] %></h3>
@@ -109,7 +110,7 @@
       </div>
       <div class="grid grid-2 products">
         <% products.forEach(function (p, i) { %>
-        <article class="card product-card reveal" style="--rd:<%= i * 80 %>ms">
+        <article class="card product-card reveal" data-tilt style="--rd:<%= i * 80 %>ms">
           <p class="label"><%= p.price_note %></p>
           <h3><%= p.name %></h3>
           <p class="muted"><%= p.description %></p>
@@ -209,7 +210,7 @@
           ['gift', 'Refer friends', 'Bring in friends for other districts and earn when they close their first deal.'],
           ['wallet', 'Transparent wallet', 'Every point is itemised. Payslips with TDS for every payout.'],
         ].forEach(function (p, i) { %>
-        <div class="perk reveal" style="--rd:<%= i * 60 %>ms"><span class="perk-ic"><%- icon(p[0]) %></span><div><b><%= p[1] %></b><p><%= p[2] %></p></div></div>
+        <div class="perk reveal" data-tilt style="--rd:<%= i * 60 %>ms"><span class="perk-ic"><%- icon(p[0]) %></span><div><b><%= p[1] %></b><p><%= p[2] %></p></div></div>
         <% }) %>
       </div>
     </div>
@@ -236,6 +237,7 @@
 
   <section class="cta band-dark" aria-labelledby="cta-title">
     <span class="cta-orb a" aria-hidden="true"></span><span class="cta-orb b" aria-hidden="true"></span>
+    <div class="coins-3d" aria-hidden="true"><canvas data-coins-3d></canvas></div>
     <div class="wrap">
       <p class="label">Your district is waiting</p>
       <h2 id="cta-title">Claim your district before someone else does</h2>
@@ -249,5 +251,6 @@
 </main>
 <%- include('../partials/public-footer') %>
 <%- include('../partials/scripts') %>
+<script type="module" src="/static/js/scene3d.js"></script>
 </body>
 </html>

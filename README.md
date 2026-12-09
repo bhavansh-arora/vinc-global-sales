@@ -80,6 +80,14 @@ npm test
 
 runs the test suite: the points rules, plus the full journey over HTTP (apply, approve, sign, train, visit, KYC, payout, exit), and the CSRF and access checks.
 
+The landing page's 3D scenes live in `client/scene3d.js` (three.js). After changing it, rebuild the minified bundle that the site serves, `public/js/scene3d.js`, and commit both:
+
+```bash
+npm run build:3d
+```
+
+The servers never build anything: three.js and esbuild are development dependencies only.
+
 ## Deploy to sales.vinc-global.com
 
 The installer is built for a server that already hosts other sites. It adds only its own pieces and leaves everything else alone:

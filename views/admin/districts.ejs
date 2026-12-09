@@ -23,7 +23,8 @@
     <h3>Add a district</h3>
     <p class="muted small">Each district goes to one partner only. Split big cities into zones (e.g. Chennai North / South).</p>
     <label class="field"><span>District or city zone</span><input class="input" name="name" required></label>
-    <label class="field"><span>State</span><input class="input" name="state" value="Karnataka" required></label>
+    <label class="field"><span>State</span><input class="input" name="state" value="Karnataka" list="state-list" required></label>
+    <datalist id="state-list"><% states.forEach(function (s) { %><option value="<%= s %>"><% }) %></datalist>
     <label class="field"><span>Notes <span class="hint">optional</span></span><input class="input" name="notes" placeholder="PIN codes or boundary"></label>
     <button class="btn btn-primary" type="submit">Add district</button>
   </form>

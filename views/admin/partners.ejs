@@ -9,7 +9,7 @@
     <div class="card-head"><div><h3><%= u.name %></h3><p class="muted small">Applied <%= U.timeAgo(u.created_at) %> · <%= u.occupation %><%= u.college ? ` · ${u.college}` : '' %></p></div><a class="btn btn-primary btn-sm" href="/admin/partners/<%= u.id %>">Review</a></div>
     <dl class="kv small">
       <dt>City</dt><dd><%= u.city %></dd>
-      <dt>Wants</dt><dd><%= u.preferred_district || 'Open to suggestions' %></dd>
+      <dt>Wants</dt><dd><%= u.preferred_district || (u.pref_district ? `${u.pref_district}, ${u.pref_state}` : 'Open to suggestions') %></dd>
       <dt>Contact</dt><dd><%= u.phone %> · <%= u.email %></dd>
       <% if (u.referrer) { %><dt>Referred by</dt><dd><%= u.referrer %></dd><% } %>
     </dl>

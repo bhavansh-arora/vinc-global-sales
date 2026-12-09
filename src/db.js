@@ -331,6 +331,15 @@ CREATE TABLE IF NOT EXISTS audit (
 
 db.exec(SCHEMA);
 
+// Columns added after the first release. SQLite has no ADD COLUMN IF NOT EXISTS, so check first.
+function addColumn(table, column, type) {
+  const has = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+  if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+// The state and district an applicant chose on the sign-up form, when it isn't a VINC territory.
+addColumn('users', 'pref_state', 'TEXT');
+addColumn('users', 'pref_district', 'TEXT');
+
 /** Run fn inside one transaction. */
 db.tx = (fn) => db.transaction(fn)();
 

@@ -62,14 +62,46 @@ test('the admin uploads and activates an agreement', async () => {
   assert.equal(a.pages, 1);
 });
 
+test('the sign-up form checks the state and district', async () => {
+  const page = await client(srv.base).html('/apply');
+  assert.match(page, /name="state"/);
+  assert.match(page, /Maharashtra/, 'every state is offered');
+  const visitor = client(srv.base);
+  await visitor.get('/apply');
+  const base_ = { name: 'Test Person', phone: '90000 55555', city: 'Pune', occupation: 'Student', password: 'longpassword1', password2: 'longpassword1', adult: 'on', consent: 'on' };
+  let r = await visitor.post('/apply', { ...base_, email: 'nostate@example.com', district: 'n:Pune' }, { from: '/apply' });
+  assert.equal(r.status, 400, 'a state is required');
+  r = await visitor.post('/apply', { ...base_, email: 'wrongstate@example.com', state: 'Kerala', district: 'n:Pune' }, { from: '/apply' });
+  assert.equal(r.status, 400, 'the district must belong to the state');
+  r = await visitor.post('/apply', { ...base_, email: 'typed@example.com', state: 'Goa', district: 'other', district_other: '' }, { from: '/apply' });
+  assert.equal(r.status, 400, 'a typed district needs a name');
+  r = await visitor.post('/apply', { ...base_, email: 'pune@example.com', state: 'Maharashtra', district: 'n:Pune' }, { from: '/apply' });
+  assert.equal(r.status, 302);
+  const u = db.prepare('SELECT * FROM users WHERE email = ?').get('pune@example.com');
+  assert.equal(u.pref_state, 'Maharashtra');
+  assert.equal(u.pref_district, 'Pune');
+  assert.equal(u.preferred_district_id, null, 'Pune is not a VINC territory yet');
+  // The admin sees it and can make it a territory in one click.
+  const detail = await admin.html(`/admin/partners/${u.id}`);
+  assert.match(detail, /Pune, Maharashtra/);
+  assert.match(detail, /Add it as a territory/);
+  r = await admin.post('/admin/districts', { name: 'Pune', state: 'Maharashtra', back: `/admin/partners/${u.id}` }, { from: `/admin/partners/${u.id}` });
+  assert.equal(r.headers.get('location'), `/admin/partners/${u.id}`);
+  assert.ok(db.prepare("SELECT 1 FROM districts WHERE name = 'Pune' AND state = 'Maharashtra'").get());
+  db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+  db.prepare("DELETE FROM districts WHERE name = 'Pune'").run();
+});
+
 test('someone applies and waits for approval', async () => {
   const district = db.prepare("SELECT id FROM districts WHERE name = 'Mysuru'").get().id;
   const res = await partner.post('/apply', {
-    name: PARTNER.name, email: PARTNER.email, phone: '90000 12345', city: 'Mysuru', district, occupation: 'Student',
+    name: PARTNER.name, email: PARTNER.email, phone: '90000 12345', city: 'Mysuru', state: 'Karnataka', district: `t:${district}`, occupation: 'Student',
     password: PARTNER.password, password2: PARTNER.password, adult: 'on', consent: 'on',
   });
   assert.equal(res.status, 302);
   assert.equal(userRow().status, 'applied');
+  assert.equal(userRow().preferred_district_id, district);
+  assert.equal(userRow().pref_state, 'Karnataka');
   assert.match(await partner.html('/app'), /application/i);
   const blocked = await partner.get('/app/wallet');
   assert.equal(blocked.status, 302, 'applicants cannot open the working pages');

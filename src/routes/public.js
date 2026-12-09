@@ -7,6 +7,7 @@ const db = require('../db');
 const U = require('../util');
 const S = require('../settings');
 const P = require('../programme');
+const IN = require('../india');
 
 const router = express.Router();
 const limiter = (max) => rateLimit({
@@ -31,17 +32,43 @@ router.get('/', (req, res) => {
   res.render('public/landing', { title: 'Become a VINC Sales Partner', ...landingData() });
 });
 
+/** Data for the state → district pickers: VINC territories first, then every other district. */
+function applyData(districts) {
+  const key = (n) => U.nameKey(String(n).replace(/\s*\(.*\)\s*$/, ''));
+  const states = IN.STATE_NAMES.map((name) => {
+    const territories = districts.filter((d) => d.state === name);
+    const taken = new Set(territories.flatMap((d) => [U.nameKey(d.name), key(d.name)]));
+    return {
+      name,
+      territories: territories.map((d) => ({ id: d.id, name: d.name, taken: !!d.exec_id })),
+      others: IN.districtsOf(name).filter((n) => !taken.has(U.nameKey(n))),
+    };
+  });
+  // Territories in a state the list doesn't know (an admin typo, or a new UT) still show up.
+  districts.filter((d) => !IN.isState(d.state)).forEach((d) => {
+    let st = states.find((x) => x.name === d.state);
+    if (!st) { st = { name: d.state, territories: [], others: [] }; states.push(st); }
+    st.territories.push({ id: d.id, name: d.name, taken: !!d.exec_id });
+  });
+  return states;
+}
+
+function renderApply(res, districts, form, errors) {
+  res.render('public/apply', { title: 'Apply to join', districts, states: applyData(districts), form, errors });
+}
+
 router.get('/apply', (req, res) => {
   if (req.user) return res.redirect('/app');
   const { districts } = landingData();
-  res.render('public/apply', { title: 'Apply to join', districts, form: { ref: U.str(req.query.ref, 20) }, errors: {} });
+  renderApply(res, districts, { ref: U.str(req.query.ref, 20) }, {});
 });
 
 router.post('/apply', limiter(20), async (req, res) => {
   const { districts } = landingData();
   const f = {
     name: U.str(req.body.name, 80), email: U.str(req.body.email, 120).toLowerCase(), phone: U.str(req.body.phone, 20),
-    city: U.str(req.body.city, 60), district: U.int(req.body.district, 0), occupation: U.str(req.body.occupation, 40),
+    city: U.str(req.body.city, 60), state: U.str(req.body.state, 60), district: U.str(req.body.district, 100),
+    district_other: U.str(req.body.district_other, 80), occupation: U.str(req.body.occupation, 40),
     college: U.str(req.body.college, 120), about: U.str(req.body.about, 1000), ref: U.str(req.body.ref, 20).toUpperCase(),
     adult: req.body.adult === 'on', consent: req.body.consent === 'on',
   };
@@ -50,7 +77,23 @@ router.post('/apply', limiter(20), async (req, res) => {
   if (f.name.length < 3) errors.name = 'Please enter your full name.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) errors.email = 'Please enter a valid email.';
   if (!/^[+\d][\d\s-]{9,15}$/.test(f.phone)) errors.phone = 'Please enter a valid mobile number.';
-  if (!f.city) errors.city = 'Which city do you live in?';
+  if (!f.city) errors.city = 'Which city or town do you live in?';
+  // District: "t:<id>" is a VINC territory, "n:<name>" a district from the list, "other" a typed name.
+  const states = applyData(districts);
+  const st = states.find((x) => x.name === f.state);
+  let district = null; let districtName = null;
+  if (!st) errors.state = 'Please choose your state.';
+  else if (f.district.startsWith('t:')) {
+    district = districts.find((d) => d.id === U.int(f.district.slice(2), 0) && d.state === st.name) || null;
+    if (!district) errors.district = 'Please choose your district.';
+    else if (district.exec_id) errors.district = `${district.name} already has a partner. Please choose another district.`;
+  } else if (f.district.startsWith('n:')) {
+    districtName = st.others.find((n) => n === f.district.slice(2)) || null;
+    if (!districtName) errors.district = 'Please choose your district.';
+  } else if (f.district === 'other') {
+    if (f.district_other.length < 2) errors.district_other = 'Type the name of your district.';
+    else districtName = f.district_other;
+  } else errors.district = 'Please choose your district.';
   if (!f.occupation) errors.occupation = 'Please choose one.';
   const pw = String(req.body.password || '');
   if (pw.length < 8) errors.password = 'Use at least 8 characters.';
@@ -63,14 +106,14 @@ router.post('/apply', limiter(20), async (req, res) => {
     referrer = db.prepare("SELECT id FROM users WHERE vinc_id = ? AND role = 'exec' AND status IN ('onboarding','active','exit_requested')").get(f.ref);
     if (!referrer) errors.ref = "We couldn't find that referral code. Check it, or leave it empty.";
   }
-  const district = f.district ? districts.find((d) => d.id === f.district) : null;
   if (Object.keys(errors).length) {
     res.status(400);
-    return res.render('public/apply', { title: 'Apply to join', districts, form: f, errors });
+    return renderApply(res, districts, f, errors);
   }
   const hash = await bcrypt.hash(pw, 11);
-  const r = db.prepare(`INSERT INTO users (role, name, email, phone, password_hash, status, city, preferred_district_id, occupation, college, about, referred_by)
-    VALUES ('exec',?,?,?,?, 'applied', ?,?,?,?,?,?)`).run(f.name, f.email, f.phone, hash, f.city, district ? district.id : null, f.occupation, f.college, f.about, referrer ? referrer.id : null);
+  const r = db.prepare(`INSERT INTO users (role, name, email, phone, password_hash, status, city, preferred_district_id, pref_state, pref_district, occupation, college, about, referred_by)
+    VALUES ('exec',?,?,?,?, 'applied', ?,?,?,?,?,?,?,?)`).run(f.name, f.email, f.phone, hash, f.city, district ? district.id : null, st.name,
+    district ? district.name : districtName, f.occupation, f.college, f.about, referrer ? referrer.id : null);
   U.audit(db, r.lastInsertRowid, 'partner.applied', 'user', r.lastInsertRowid, null, req.ip);
   req.session.login(r.lastInsertRowid);
   res.redirect('/app');

@@ -69,6 +69,35 @@
     }
   }
 
+  /* 3D tilt: cards lean toward the pointer; the hero card follows the pointer across the hero */
+  const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (finePointer) {
+    const reset = (el, props) => props.forEach((p) => el.style.setProperty(p, ''));
+    $$('[data-tilt]').forEach((el) => {
+      el.addEventListener('pointermove', (e) => {
+        const r = el.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width; const y = (e.clientY - r.top) / r.height;
+        el.classList.add('tilting');
+        el.style.setProperty('--ty', `${(x - 0.5) * 10}deg`);
+        el.style.setProperty('--tx', `${(0.5 - y) * 8}deg`);
+        el.style.setProperty('--tz', '-4px');
+        el.style.setProperty('--mx', `${x * 100}%`);
+        el.style.setProperty('--my', `${y * 100}%`);
+      });
+      el.addEventListener('pointerleave', () => { el.classList.toggle('tilting', false); reset(el, ['--tx', '--ty', '--tz']); });
+    });
+    const tiltCard = $('[data-tilt-card]'); const heroEl = $('.hero');
+    if (tiltCard && heroEl) {
+      heroEl.addEventListener('pointermove', (e) => {
+        const r = heroEl.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5; const y = (e.clientY - r.top) / r.height - 0.5;
+        tiltCard.style.setProperty('--ry', `${-13 + x * 14}deg`);
+        tiltCard.style.setProperty('--rx', `${5 - y * 10}deg`);
+      });
+      heroEl.addEventListener('pointerleave', () => reset(tiltCard, ['--ry', '--rx']));
+    }
+  }
+
   /* Earnings calculator (landing) */
   const calc = $('[data-calc]');
   if (calc) {
@@ -111,6 +140,38 @@
       el.addEventListener('focus', () => { const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
       el.addEventListener('blur', () => { tip.hidden = true; });
     });
+  }
+
+  /* Apply: the district list follows the chosen state */
+  const stateSel = $('[data-state-select]');
+  const statesData = $('#apply-states');
+  if (stateSel && statesData) {
+    const states = JSON.parse(statesData.textContent);
+    const distSel = $('[data-district-select]');
+    const other = $('[data-district-other]');
+    const opt = (value, text, disabled) => { const o = new Option(text, value); o.disabled = !!disabled; return o; };
+    const group = (label, opts) => { const g = document.createElement('optgroup'); g.label = label; g.append(...opts); return g; };
+    const syncOther = () => {
+      other.hidden = distSel.value !== 'other';
+      if (!other.hidden && document.activeElement === distSel) other.querySelector('input').focus();
+    };
+    const fill = () => {
+      const st = states.find((x) => x.name === stateSel.value);
+      const keep = distSel.value;
+      distSel.replaceChildren(opt('', st ? 'Choose your district' : 'Choose your state first'));
+      if (st) {
+        if (st.territories.length) distSel.append(group('VINC territories', st.territories.map((t) => opt(`t:${t.id}`, `${t.name} · ${t.taken ? 'taken' : 'open'}`, t.taken))));
+        if (st.others.length) distSel.append(group(st.territories.length ? 'Other districts' : 'Districts', st.others.map((n) => opt(`n:${n}`, n))));
+      }
+      distSel.append(opt('other', "My district isn't listed"));
+      distSel.disabled = !st;
+      const again = Array.from(distSel.options).find((o) => o.value === keep && !o.disabled);
+      distSel.value = again ? keep : '';
+      syncOther();
+    };
+    stateSel.addEventListener('change', fill);
+    distSel.addEventListener('change', syncOther);
+    fill();
   }
 
   /* Visit form: show new-school fields */

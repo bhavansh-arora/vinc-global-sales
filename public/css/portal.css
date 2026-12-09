@@ -488,3 +488,4 @@ tr.group-row td { font: 500 var(--t-label) var(--mono); text-transform: uppercas
 .feed, .stack, .quiz, .board, .rows, .timeline-v, .faq { grid-template-columns: minmax(0, 1fr); }
 .feed-head > div:first-child { min-width: 0; flex: 1; }
 .feed-meta .chip { white-space: normal; text-align: left; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
