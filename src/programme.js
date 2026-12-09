@@ -101,7 +101,7 @@ function onboarding(user) {
   const kyc = kycOf(user.id);
   const districts = districtsOf(user.id);
   const steps = [
-    { key: 'district', label: 'District assigned', done: districts.length > 0, href: '/app/profile', note: districts.length ? districts.map((d) => d.name).join(', ') : 'The admin assigns your district when approving you.' },
+    { key: 'district', label: 'City assigned', done: districts.length > 0, href: '/app/profile', note: districts.length ? districts.map((d) => d.name).join(', ') : 'The admin gives you a seat in a city when approving you.' },
     { key: 'agreement', label: 'Sign the partner agreement', done: signed, href: '/app/agreement', note: agreement ? (signed ? `Signed ${agreement.title} v${agreement.version}` : `${agreement.title} v${agreement.version} is ready to sign`) : 'The admin will upload the agreement soon.' },
     { key: 'training', label: 'Complete your training', done: training.done, href: '/app/training', note: training.required ? `${training.passed} of ${training.required} modules passed` : 'Training modules will appear here soon.' },
     { key: 'kyc', label: 'KYC for payouts', done: kyc && kyc.status === 'verified', href: '/app/profile#kyc', note: !kyc ? 'PAN, bank account and ID proof. Needed before your first payout.' : kyc.status === 'verified' ? 'Verified' : kyc.status === 'rejected' ? 'Needs correction' : 'Submitted, waiting for verification', optional: true },
@@ -335,7 +335,7 @@ const STAGES = [
   ['lead', 'Lead'], ['contacted', 'Contacted'], ['demo', 'Demo done'], ['proposal', 'Proposal sent'], ['won', 'Won'], ['lost', 'Lost'],
 ];
 const STATUS_LABELS = {
-  applied: 'Applied', onboarding: 'Onboarding', active: 'Active', exit_requested: 'Exit requested', exited: 'Exited', rejected: 'Not selected', suspended: 'Suspended',
+  applied: 'Applied', onboarding: 'Onboarding', active: 'Active', exit_requested: 'Exit requested', exited: 'Exited', rejected: 'Not selected', suspended: 'Blocked',
 };
 const KIND_LABELS = {
   visit: 'Visit', lead: 'New school', deal: 'Deal', bonus_week: 'Weekly bonus', bonus_target: 'Target bonus', bonus_referral: 'Referral bonus',

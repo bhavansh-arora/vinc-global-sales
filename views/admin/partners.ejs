@@ -19,17 +19,24 @@
 </div>
 <% } else { %>
 <div class="table-wrap"><table class="t">
-  <thead><tr><th>Partner</th><th>District</th><th>Onboarding</th><th class="num">Visits (month)</th><th class="num">Points (month)</th><th>Last visit</th><th>KYC</th></tr></thead>
+  <thead><tr><th>Partner</th><th>City</th><th>Onboarding</th><th class="num">Visits (month)</th><th class="num">Points (month)</th><th>Last visit</th><th>KYC</th><th></th></tr></thead>
   <tbody>
   <% rows.forEach(function (u) { const t = trained[u.id]; %>
     <tr>
-      <td><a href="/admin/partners/<%= u.id %>"><b><%= u.name %></b></a><div class="muted small mono"><%= u.vinc_id || '' %></div></td>
+      <td><a href="/admin/partners/<%= u.id %>"><b><%= u.name %></b></a><div class="muted small mono"><%= u.vinc_id || '' %></div><% if (tab === 'closed') { %><div style="margin-top:4px"><%- statusChip(u.status) %></div><% } %></td>
       <td class="small"><%= u.districts || '—' %></td>
       <td class="small"><span class="chip <%= agreement && signed.has(u.id) ? 'ok' : 'warn' %>"><%- icon('pen') %><%= agreement && signed.has(u.id) ? 'Signed' : 'Unsigned' %></span> <span class="chip <%= t.done ? 'ok' : '' %>"><%- icon('book') %><%= t.passed %>/<%= t.required %></span></td>
       <td class="num"><%= u.visits_month %></td>
       <td class="num"><%= U.num(u.points_month) %></td>
       <td class="small"><%= u.last_visit ? U.fmtDate(u.last_visit) : '—' %></td>
       <td><%- u.kyc_status ? statusChip(u.kyc_status, { submitted: 'To verify', verified: 'Verified', rejected: 'Returned' }) : '<span class="chip">None</span>' %></td>
+      <td><div class="row-actions">
+        <% if (['onboarding', 'active', 'exit_requested'].includes(u.status)) { %>
+        <form method="post" action="/admin/partners/<%= u.id %>/suspend"><%- csrfField() %><input type="hidden" name="back" value="/admin/partners?tab=<%= tab %>"><input type="hidden" name="note" value="Blocked from the partner list"><button class="btn btn-ghost btn-xs danger-text icon-only" type="submit" title="Block <%= u.name %>" aria-label="Block <%= u.name %>" data-confirm="Block <%= u.name %>? They are logged out at once and keep their seat until you remove them."><%- icon('lock') %></button></form>
+        <% } else if (u.status === 'suspended') { %>
+        <form method="post" action="/admin/partners/<%= u.id %>/reactivate"><%- csrfField() %><input type="hidden" name="back" value="/admin/partners?tab=<%= tab %>"><button class="btn btn-teal btn-xs" type="submit">Unblock</button></form>
+        <% } %>
+      </div></td>
     </tr>
   <% }) %>
   </tbody>

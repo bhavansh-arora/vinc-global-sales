@@ -340,6 +340,34 @@ test('exit: request, admin clearance, final settlement and the seat is freed', a
   assert.equal(P.balance(u.id), 0);
 });
 
+test('the admin can block, unblock and delete partners', async () => {
+  const bcrypt = require('bcryptjs');
+  const mk = (email, status) => db.prepare(`INSERT INTO users (role, name, email, password_hash, status) VALUES ('exec', 'Block Test', ?, ?, ?)`)
+    .run(email, bcrypt.hashSync('block-test-pass-1', 4), status).lastInsertRowid;
+  const id = mk('blockme@example.com', 'active');
+  const them = client(srv.base);
+  await them.login('blockme@example.com', 'block-test-pass-1');
+  let r = await admin.post(`/admin/partners/${id}/suspend`, { back: '/admin/partners?tab=active', note: 'test' }, { from: '/admin/partners?tab=active' });
+  assert.equal(r.headers.get('location'), '/admin/partners?tab=active', 'a quick action returns to the list');
+  assert.equal(db.prepare('SELECT status FROM users WHERE id = ?').get(id).status, 'suspended');
+  assert.equal((await them.get('/app')).status, 302, 'blocking logs them out');
+  await them.login('blockme@example.com', 'block-test-pass-1');
+  assert.match(await them.html('/app'), /blocked/, 'a blocked partner only sees the closed-account page');
+  assert.equal((await them.get('/app/visits/new')).status, 302);
+  await admin.post(`/admin/partners/${id}/reactivate`, {}, { from: `/admin/partners/${id}` });
+  assert.equal(db.prepare('SELECT status FROM users WHERE id = ?').get(id).status, 'active', 'unblocked');
+
+  // Accounts without records can be deleted; partners with history can't.
+  r = await admin.post(`/admin/partners/${id}/delete`, {}, { from: `/admin/partners/${id}` });
+  assert.equal(db.prepare('SELECT 1 FROM users WHERE id = ?').get(id), undefined);
+  const applicant = mk('applicant-del@example.com', 'applied');
+  assert.match(await admin.html(`/admin/partners/${applicant}`), /Delete application/);
+  await admin.post(`/admin/partners/${applicant}/delete`, {}, { from: `/admin/partners/${applicant}` });
+  assert.equal(db.prepare('SELECT 1 FROM users WHERE id = ?').get(applicant), undefined);
+  await admin.post(`/admin/partners/${userId()}/delete`, {}, { from: `/admin/partners/${userId()}` });
+  assert.ok(db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId()), 'a partner with visits and payouts is kept');
+});
+
 test('every admin page renders', async () => {
   const pages = ['/admin', '/admin/activity', '/admin/partners', `/admin/partners/${userId()}`, '/admin/exits', '/admin/schools', '/admin/deals',
     '/admin/payouts', '/admin/kyc', '/admin/training', '/admin/training/new', '/admin/agreements', '/admin/districts', '/admin/points',

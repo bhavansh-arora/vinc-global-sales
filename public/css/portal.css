@@ -495,3 +495,17 @@ tr.group-row td { font: 500 var(--t-label) var(--mono); text-transform: uppercas
 .input.input-xs { width: auto; padding: 4px 8px; font-size: 13px; min-height: 0; }
 .tier-table tr.row-on td { background: var(--card-2); }
 .tier-table tr.total-row td { border-top: 2px solid var(--line); }
+
+/* Partner page: what the admin can do with the account */
+.partner-actions { display: grid; gap: 12px; margin-bottom: 18px; }
+.partner-actions .btn-row { align-items: flex-start; }
+.partner-actions form { margin: 0; }
+.pa-note { display: flex; gap: 10px; align-items: flex-start; margin: 0; color: var(--ink-2); font-size: var(--t-small); }
+.pa-note svg { width: 18px; height: 18px; flex: none; color: var(--teal); margin-top: 1px; }
+.pa-more { position: relative; }
+.pa-more[open] > form { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: grid; gap: 8px; padding: 12px; width: min(340px, 80vw); border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.danger-text { color: var(--bad, #B3261E); }
+.row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.row-actions form { margin: 0; }
+.btn.icon-only { padding: 6px; aspect-ratio: 1; justify-content: center; }
+.btn.icon-only svg { margin: 0; }

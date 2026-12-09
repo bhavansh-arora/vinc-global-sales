@@ -144,7 +144,7 @@ router.post('/visits/:id/restore', (req, res) => {
 
 /* ---------------- Partners ---------------- */
 
-const TABS = [['applied', 'Applications'], ['onboarding', 'Onboarding'], ['active', 'Active'], ['exit_requested', 'Exiting'], ['exited', 'Exited'], ['closed', 'Not selected / suspended']];
+const TABS = [['applied', 'Applications'], ['onboarding', 'Onboarding'], ['active', 'Active'], ['exit_requested', 'Exiting'], ['exited', 'Exited'], ['closed', 'Not selected / blocked']];
 
 router.get('/partners', (req, res) => {
   const tab = TABS.some(([k]) => k === req.query.tab) ? req.query.tab : 'active';
@@ -187,6 +187,7 @@ router.get('/partners/:id', (req, res) => {
     payouts: db.prepare('SELECT * FROM payouts WHERE user_id = ? ORDER BY id DESC').all(u.id),
     signatures: db.prepare('SELECT s.*, a.title, a.version FROM signatures s JOIN agreements a ON a.id = s.agreement_id WHERE s.user_id = ? ORDER BY s.id DESC').all(u.id),
     exits: db.prepare('SELECT * FROM exits WHERE user_id = ? ORDER BY id DESC').all(u.id),
+    deletable: !hasRecords(u.id),
     referrals: db.prepare('SELECT id, name, status FROM users WHERE referred_by = ? ORDER BY id DESC').all(u.id),
   });
 });
@@ -232,14 +233,42 @@ router.post('/partners/:id/reject', (req, res) => {
   res.redirect('/admin/partners?tab=applied');
 });
 
+/** Where to go after a quick action: back to the list it was taken from, or the partner's page. */
+const backTo = (req, u) => (/^\/admin\/partners(\?tab=\w+)?$/.test(String(req.body.back || '')) ? req.body.back : `/admin/partners/${u.id}`);
+
+/** Does this partner have work or money records? Those are kept; such a partner is removed from the programme instead. */
+function hasRecords(userId) {
+  return ['visits', 'deals', 'ledger', 'payouts', 'kyc', 'signatures', 'exits'].some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE user_id = ? LIMIT 1`).get(userId));
+}
+
+// Block: the partner is logged out and can't use the portal until unblocked. Their seat stays theirs.
 router.post('/partners/:id/suspend', (req, res) => {
   const u = getUser(U.int(req.params.id));
   if (!u || !['onboarding', 'active', 'exit_requested'].includes(u.status)) return res.redirect('/admin/partners');
   db.prepare("UPDATE users SET status = 'suspended', status_note = ? WHERE id = ?").run(`${u.status}|${U.str(req.body.note, 400)}`, u.id);
   dropUserSessions(u.id);
   log(req, 'partner.suspended', 'user', u.id, req.body.note);
-  ok(req, `${u.name} is suspended and has been logged out. Their seat stays reserved until you free it.`);
-  res.redirect(`/admin/partners/${u.id}`);
+  ok(req, `${u.name} is blocked and has been logged out. Their seat stays reserved; unblock them, or remove them from the programme to free it.`);
+  res.redirect(backTo(req, u));
+});
+
+// Delete: only for accounts with no work or money records (applicants, people not selected, test accounts).
+router.post('/partners/:id/delete', (req, res) => {
+  const u = getUser(U.int(req.params.id));
+  if (!u) return res.redirect('/admin/partners');
+  if (hasRecords(u.id)) {
+    bad(req, `${u.name} has visits, points, payouts or signed documents, which VINC must keep. Use "Remove from programme" instead: it ends their access and keeps the records.`);
+    return res.redirect(`/admin/partners/${u.id}`);
+  }
+  db.tx(() => {
+    P.leaveAllSeats(u.id);
+    for (const t of ['progress', 'targets', 'sessions']) db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(u.id);
+    db.prepare('UPDATE users SET referred_by = NULL WHERE referred_by = ?').run(u.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+  });
+  log(req, 'partner.deleted', 'user', u.id, `${u.name} <${u.email}>`);
+  ok(req, `${u.name}'s account was deleted.`);
+  res.redirect(`/admin/partners?tab=${u.status === 'applied' ? 'applied' : 'closed'}`);
 });
 
 router.post('/partners/:id/reactivate', (req, res) => {
@@ -251,8 +280,8 @@ router.post('/partners/:id/reactivate', (req, res) => {
   db.prepare('UPDATE users SET status = ?, status_note = NULL WHERE id = ?').run(next, u.id);
   if (next === 'onboarding') P.maybeActivate(u.id);
   log(req, 'partner.reactivated', 'user', u.id, next);
-  ok(req, `${u.name} is back (${P.STATUS_LABELS[next]}).`);
-  res.redirect(`/admin/partners/${u.id}`);
+  ok(req, `${u.name} is ${u.status === 'suspended' ? 'unblocked' : 'back in the applications'} (${P.STATUS_LABELS[next]}).`);
+  res.redirect(backTo(req, u));
 });
 
 router.post('/partners/:id/districts', (req, res) => {
@@ -343,7 +372,7 @@ router.post('/partners/:id/offboard', (req, res) => {
   const { bal } = settleExit(req, u, ex.id, note);
   dropUserSessions(u.id);
   log(req, 'partner.offboarded', 'user', u.id, note);
-  ok(req, `${u.name}'s engagement has ended. ${bal > 0 ? `A final settlement of ${U.num(bal)} points is in Payouts.` : 'No points were left to settle.'} Their districts are free.`);
+  ok(req, `${u.name}'s engagement has ended. ${bal > 0 ? `A final settlement of ${U.num(bal)} points is in Payouts.` : 'No points were left to settle.'} Their seats are open again.`);
   res.redirect(`/admin/partners/${u.id}`);
 });
 

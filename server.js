@@ -38,10 +38,21 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-app.use('/static', express.static(path.join(__dirname, 'public'), { maxAge: config.isProd ? '7d' : 0 }));
+// Pages link to /static/… with ?v=<file hash> (src/assets.js), so a versioned file never changes
+// and can be cached for a year; a bare URL is only kept for an hour.
+app.locals.asset = require('./src/assets').asset;
+app.use('/static', express.static(path.join(__dirname, 'public'), {
+  maxAge: 0,
+  setHeaders: (res) => {
+    if (!config.isProd) return res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', res.req.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+  },
+}));
 app.get('/favicon.ico', (req, res) => res.redirect(301, '/static/img/vinc-mark.svg'));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
+// Pages are built per request: browsers check back every time instead of reusing a stale copy.
+app.use((req, res, next) => { res.setHeader('Cache-Control', 'no-cache, private'); next(); });
 app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 app.use(session.middleware);
 app.use(web.loadUser);

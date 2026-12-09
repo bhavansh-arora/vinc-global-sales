@@ -7,6 +7,48 @@
   <div class="btn-row"><%- statusChip(u.status) %><% if (u.certified_at) { %><span class="chip ok"><%- icon('shield') %>Certified</span><% } %><% if (u.vinc_id && u.status !== 'applied') { %><span class="chip"><%- icon('star') %><%= level.level.name %></span><% } %></div>
 </div>
 
+<%# What the admin can do with this account, by status. %>
+<div class="card partner-actions" id="actions">
+  <% if (u.status === 'applied') { %>
+    <p class="pa-note"><%- icon('clock') %><span><b>Waiting for your approval.</b> Nobody becomes a partner until an admin approves them and gives them a city.</span></p>
+    <div class="btn-row">
+      <a class="btn btn-primary btn-sm" href="#approve"><%- icon('check') %>Approve…</a>
+      <details class="pa-more"><summary class="btn btn-soft btn-sm">Not selected</summary>
+        <form method="post" action="/admin/partners/<%= u.id %>/reject"><%- csrfField() %><input class="input" name="note" placeholder="Private note (optional)"><button class="btn btn-danger btn-sm" type="submit" data-confirm="Mark <%= u.name %> as not selected?">Mark not selected</button></form></details>
+      <% if (deletable) { %><form method="post" action="/admin/partners/<%= u.id %>/delete"><%- csrfField() %><button class="btn btn-ghost btn-sm danger-text" type="submit" data-confirm="Delete <%= u.name %>'s application for good? This can't be undone."><%- icon('x') %>Delete application</button></form><% } %>
+    </div>
+  <% } else if (['onboarding', 'active', 'exit_requested'].includes(u.status)) { %>
+    <p class="pa-note"><%- icon('shield') %><span>Block stops <%= u.name.split(' ')[0] %> using the portal right away and keeps their seat. Remove ends their engagement for good, settles their points and opens their seat.</span></p>
+    <div class="btn-row">
+      <details class="pa-more"><summary class="btn btn-soft btn-sm"><%- icon('lock') %>Block</summary>
+        <form method="post" action="/admin/partners/<%= u.id %>/suspend"><%- csrfField() %><input class="input" name="note" placeholder="Reason (kept private)" required><button class="btn btn-danger btn-sm" type="submit">Block now</button></form></details>
+      <details class="pa-more"><summary class="btn btn-danger btn-sm"><%- icon('x') %>Remove from programme</summary>
+        <form method="post" action="/admin/partners/<%= u.id %>/offboard"><%- csrfField() %>
+          <p class="small muted">Opens their seats, creates a final settlement for <b><%= U.num(balance) %> points</b> and closes their access. Their visits and payouts stay on record.</p>
+          <input class="input" name="note" placeholder="Reason" required><button class="btn btn-danger btn-sm" type="submit" data-confirm="Remove <%= u.name %> from the programme now?">Remove now</button></form></details>
+      <% if (deletable) { %><form method="post" action="/admin/partners/<%= u.id %>/delete"><%- csrfField() %><button class="btn btn-ghost btn-sm danger-text" type="submit" data-confirm="Delete <%= u.name %>'s account for good? This can't be undone.">Delete account</button></form><% } %>
+    </div>
+  <% } else if (u.status === 'suspended') { %>
+    <p class="pa-note"><%- icon('lock') %><span><b>Blocked.</b> <%= (u.status_note || '').split('|').slice(1).join('|') || 'No reason given.' %> Their seat is still reserved.</span></p>
+    <div class="btn-row">
+      <form method="post" action="/admin/partners/<%= u.id %>/reactivate"><%- csrfField() %><button class="btn btn-teal btn-sm" type="submit"><%- icon('check') %>Unblock</button></form>
+      <details class="pa-more"><summary class="btn btn-danger btn-sm"><%- icon('x') %>Remove from programme</summary>
+        <form method="post" action="/admin/partners/<%= u.id %>/offboard"><%- csrfField() %>
+          <p class="small muted">Opens their seats, creates a final settlement for <b><%= U.num(balance) %> points</b> and closes their access. Their visits and payouts stay on record.</p>
+          <input class="input" name="note" placeholder="Reason" required><button class="btn btn-danger btn-sm" type="submit" data-confirm="Remove <%= u.name %> from the programme now?">Remove now</button></form></details>
+      <% if (deletable) { %><form method="post" action="/admin/partners/<%= u.id %>/delete"><%- csrfField() %><button class="btn btn-ghost btn-sm danger-text" type="submit" data-confirm="Delete <%= u.name %>'s account for good? This can't be undone.">Delete account</button></form><% } %>
+    </div>
+  <% } else if (u.status === 'rejected') { %>
+    <p class="pa-note"><%- icon('x') %><span><b>Not selected.</b> They can't use the portal.</span></p>
+    <div class="btn-row">
+      <form method="post" action="/admin/partners/<%= u.id %>/reactivate"><%- csrfField() %><button class="btn btn-soft btn-sm" type="submit">Reconsider the application</button></form>
+      <% if (deletable) { %><form method="post" action="/admin/partners/<%= u.id %>/delete"><%- csrfField() %><button class="btn btn-ghost btn-sm danger-text" type="submit" data-confirm="Delete <%= u.name %>'s application for good? This can't be undone."><%- icon('x') %>Delete</button></form><% } %>
+    </div>
+  <% } else if (u.status === 'exited') { %>
+    <p class="pa-note"><%- icon('check') %><span><b>No longer a partner.</b> They can still log in to see their payouts and certificate.</span></p>
+  <% } %>
+</div>
+
 <% if (u.status === 'applied') { %>
 <div class="two-col">
   <div class="card">
@@ -30,7 +72,7 @@
     <% if (u.about) { %><p class="feedback">“<%= u.about %>”</p><% } %>
   </div>
   <div class="stack">
-    <form class="card" method="post" action="/admin/partners/<%= u.id %>/approve">
+    <form class="card" id="approve" method="post" action="/admin/partners/<%= u.id %>/approve">
       <%- csrfField() %>
       <h3>Approve &amp; assign a city</h3>
       <p class="muted small">Approving issues a VINC ID. The partner then signs the agreement and completes training.</p>
@@ -117,16 +159,7 @@
     <div class="card" id="offboard">
       <h3>Access</h3>
       <form method="post" action="/admin/partners/<%= u.id %>/password" style="margin-bottom:10px"><%- csrfField() %><button class="btn btn-soft btn-sm" type="submit" data-confirm="Reset this partner's password? They will be logged out.">Reset password</button></form>
-      <% if (['onboarding','active','exit_requested'].includes(u.status)) { %>
-      <details><summary class="btn btn-soft btn-sm">Suspend</summary><form method="post" action="/admin/partners/<%= u.id %>/suspend"><%- csrfField() %><input class="input" name="note" placeholder="Reason" required><button class="btn btn-danger btn-sm" type="submit" style="margin-top:8px">Suspend now</button></form></details>
-      <% } %>
-      <% if (['suspended','rejected'].includes(u.status)) { %><form method="post" action="/admin/partners/<%= u.id %>/reactivate"><%- csrfField() %><button class="btn btn-teal btn-sm" type="submit">Reactivate</button></form><% } %>
-      <% if (['onboarding','active','suspended','exit_requested'].includes(u.status)) { %>
-      <details style="margin-top:10px"><summary class="btn btn-danger btn-sm">End engagement</summary>
-        <form method="post" action="/admin/partners/<%= u.id %>/offboard"><%- csrfField() %>
-          <p class="small muted">Opens their seats, creates a final settlement for <b><%= U.num(balance) %> points</b> and closes their access.</p>
-          <input class="input" name="note" placeholder="Reason" required><button class="btn btn-danger btn-sm" type="submit" style="margin-top:8px" data-confirm="End this partner's engagement now?">End engagement</button></form></details>
-      <% } %>
+      <p class="small muted"><a href="#actions">Block, remove or delete this partner</a> from the top of the page.</p>
       <% if (exits.length) { %><p class="small muted" style="margin-top:10px">Exit: <%= exits[0].reason_type %> · <%= exits[0].status %> · last day <%= U.fmtDate(exits[0].last_day) %></p><% } %>
     </div>
     <% if (referrals.length) { %><div class="card"><h3>Referred</h3><ul class="rows"><% referrals.forEach(function (r) { %><li><a href="/admin/partners/<%= r.id %>"><%= r.name %></a><%- statusChip(r.status) %></li><% }) %></ul></div><% } %>
