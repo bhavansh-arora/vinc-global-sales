@@ -160,7 +160,7 @@
       const keep = distSel.value;
       distSel.replaceChildren(opt('', st ? 'Choose your district' : 'Choose your state first'));
       if (st) {
-        if (st.territories.length) distSel.append(group('VINC territories', st.territories.map((t) => opt(`t:${t.id}`, `${t.name} · ${t.taken ? 'taken' : 'open'}`, t.taken))));
+        if (st.territories.length) distSel.append(group('VINC territories', st.territories.map((t) => opt(`t:${t.id}`, `${t.name} · ${t.taken ? 'all seats taken' : `${t.open} of ${t.seats} seat${t.seats === 1 ? '' : 's'} open`}`, t.taken))));
         if (st.others.length) distSel.append(group(st.territories.length ? 'Other districts' : 'Districts', st.others.map((n) => opt(`n:${n}`, n))));
       }
       distSel.append(opt('other', "My district isn't listed"));

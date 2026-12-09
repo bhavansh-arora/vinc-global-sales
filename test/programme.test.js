@@ -19,8 +19,8 @@ function partner(extra = {}) {
   return r.lastInsertRowid;
 }
 function districtFor(userId) {
-  const d = db.prepare('SELECT id FROM districts WHERE exec_id IS NULL ORDER BY id LIMIT 1').get();
-  db.prepare('UPDATE districts SET exec_id = ? WHERE id = ?').run(userId, d.id);
+  const d = db.prepare('SELECT id FROM districts d WHERE NOT EXISTS (SELECT 1 FROM seats s WHERE s.district_id = d.id) ORDER BY id LIMIT 1').get();
+  assert.equal(P.takeSeat(userId, d.id), 'ok');
   return d.id;
 }
 function school(districtId, name = `School ${Math.random()}`) {

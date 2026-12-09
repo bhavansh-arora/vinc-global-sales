@@ -1,32 +1,71 @@
-<%- include('../partials/app-start', { title, subtitle: `${rows.filter((r) => !r.exec_id && r.active).length} open of ${rows.filter((r) => r.active).length} active districts` }) %>
+<%- include('../partials/app-start', { title, subtitle: `${U.num(cap.filled)} of ${U.num(cap.seats)} partner seats filled · ${U.num(cap.cities)} of ${U.num(cap.maxCities)} cities added` }) %>
+
+<div class="table-wrap" style="margin-bottom:20px"><table class="t tier-table">
+  <thead><tr><th>Tier</th><th class="num">Partners per city</th><th class="num">Cities added</th><th class="num">City limit</th><th class="num">Seats filled</th><th class="num">Seats at full size</th><th></th></tr></thead>
+  <tbody>
+    <% cap.tiers.forEach(function (t) { %>
+    <tr<%- tierF === t.tier ? ' class="row-on"' : '' %>>
+      <td><b><%= t.label %></b></td>
+      <td class="num"><%= t.per %></td>
+      <td class="num"><%= U.num(t.cities) %></td>
+      <td class="num"><%= U.num(t.maxCities) %></td>
+      <td class="num"><%= U.num(t.filled) %> <span class="muted">of <%= U.num(t.seats) %></span></td>
+      <td class="num"><%= U.num(t.maxSeats) %></td>
+      <td><a class="btn btn-soft btn-xs" href="/admin/districts?tier=<%= t.tier %>">Show</a></td>
+    </tr><% }) %>
+    <tr class="total-row"><td><b>All tiers</b></td><td></td><td class="num"><b><%= U.num(cap.cities) %></b></td><td class="num"><b><%= U.num(cap.maxCities) %></b></td>
+      <td class="num"><b><%= U.num(cap.filled) %></b> <span class="muted">of <%= U.num(cap.seats) %></span></td><td class="num"><b><%= U.num(cap.maxSeats) %></b></td>
+      <td><% if (tierF) { %><a class="btn btn-soft btn-xs" href="/admin/districts">Show all</a><% } %></td></tr>
+  </tbody>
+</table></div>
+<p class="muted small" style="margin:-8px 0 20px">Partners per city and the city limit for each tier are under <a href="/admin/settings">Settings</a>.</p>
+
 <div class="two-col wide-left">
   <div class="table-wrap"><table class="t">
-    <thead><tr><th>District / zone</th><th>Partner</th><th class="num">Schools</th><th class="num">Won</th><th class="num">Applicants</th><th></th></tr></thead>
-    <tbody><% let st = null; rows.forEach(function (d) { if (d.state !== st) { st = d.state; %><tr class="group-row"><td colspan="6"><%= st %></td></tr><% } %>
+    <thead><tr><th>City</th><th>Tier</th><th>Partners</th><th class="num">Schools</th><th class="num">Won</th><th class="num">Applicants</th><th></th></tr></thead>
+    <tbody><% if (!rows.length) { %><tr><td colspan="7" class="muted">No territories<%= tierF ? ` in ${tierLabels[tierF]}` : '' %> yet.</td></tr><% } %>
+      <% let st = null; rows.forEach(function (d) { if (d.state !== st) { st = d.state; %><tr class="group-row"><td colspan="7"><%= st %></td></tr><% } %>
       <tr class="<%= d.active ? '' : 'void-row' %>">
         <td><b><%= d.name %></b><% if (d.notes) { %><div class="muted small"><%= d.notes %></div><% } %></td>
-        <td class="small"><%- d.partner ? `<a href="/admin/partners/${d.exec_id}">${esc(d.partner)}</a>` : '<span class="chip ok">Open</span>' %></td>
+        <td class="small nowrap"><%= tierLabels[d.tier] %></td>
+        <td class="small">
+          <div><span class="chip <%= d.open ? 'ok' : '' %>"><%= d.filled %> of <%= d.seats %> seat<%= d.seats === 1 ? '' : 's' %></span></div>
+          <% if (d.partners.length) { %><div style="margin-top:4px"><%- d.partners.map((p) => `<a href="/admin/partners/${p.id}">${esc(p.name)}</a>`).join(', ') %></div><% } %>
+        </td>
         <td class="num"><%= d.schools %></td><td class="num"><%= d.won %></td>
         <td class="num"><%- d.applicants ? `<a href="/admin/partners?tab=applied">${d.applicants}</a>` : '0' %></td>
         <td><details class="inline-action"><summary class="btn btn-soft btn-xs">Edit</summary>
-          <form method="post" action="/admin/districts/<%= d.id %>"><%- csrfField() %>
-            <input class="input" name="name" value="<%= d.name %>"><input class="input" name="state" value="<%= d.state %>"><input class="input" name="notes" value="<%= d.notes || '' %>" placeholder="Notes (PIN codes, boundaries…)">
+          <form method="post" action="/admin/districts/<%= d.id %>"><%- csrfField() %><input type="hidden" name="tierF" value="<%= tierF %>">
+            <input class="input" name="name" value="<%= d.name %>"><input class="input" name="state" value="<%= d.state %>">
+            <select class="input" name="tier"><% tiers.forEach(function (t) { %><option value="<%= t %>"<%= d.tier === t ? ' selected' : '' %>><%= tierLabels[t] %></option><% }) %></select>
+            <input class="input" name="notes" value="<%= d.notes || '' %>" placeholder="Notes (PIN codes, boundaries…)">
             <label class="check"><input type="checkbox" name="active"<%= d.active ? ' checked' : '' %>> Active</label>
             <button class="btn btn-primary btn-xs" type="submit">Save</button>
           </form>
-          <% if (d.exec_id) { %><form method="post" action="/admin/districts/<%= d.id %>"><%- csrfField() %><input type="hidden" name="action" value="free"><button class="btn btn-danger btn-xs" type="submit" data-confirm="Take <%= d.name %> away from <%= d.partner %>?">Free district</button></form><% } %>
+          <% if (d.filled) { %><form method="post" action="/admin/districts/<%= d.id %>"><%- csrfField() %><input type="hidden" name="tierF" value="<%= tierF %>"><input type="hidden" name="action" value="free"><button class="btn btn-danger btn-xs" type="submit" data-confirm="Take every partner out of <%= d.name %>? Their schools there become unassigned.">Open all seats</button></form><% } %>
         </details></td>
       </tr><% }) %></tbody>
   </table></div>
-  <form class="card" method="post" action="/admin/districts">
-    <%- csrfField() %>
-    <h3>Add a district</h3>
-    <p class="muted small">Each district goes to one partner only. Split big cities into zones (e.g. Chennai North / South).</p>
-    <label class="field"><span>District or city zone</span><input class="input" name="name" required></label>
-    <label class="field"><span>State</span><input class="input" name="state" value="Karnataka" list="state-list" required></label>
-    <datalist id="state-list"><% states.forEach(function (s) { %><option value="<%= s %>"><% }) %></datalist>
-    <label class="field"><span>Notes <span class="hint">optional</span></span><input class="input" name="notes" placeholder="PIN codes or boundary"></label>
-    <button class="btn btn-primary" type="submit">Add district</button>
-  </form>
+  <div>
+    <form class="card" method="post" action="/admin/districts">
+      <%- csrfField() %>
+      <h3>Add a city</h3>
+      <p class="muted small">A city takes as many partners as its tier allows. Partners in the same city each keep their own schools.</p>
+      <label class="field"><span>City</span><input class="input" name="name" required></label>
+      <label class="field"><span>State</span><input class="input" name="state" value="Karnataka" list="state-list" required></label>
+      <datalist id="state-list"><% states.forEach(function (s) { %><option value="<%= s %>"><% }) %></datalist>
+      <label class="field"><span>Tier</span><select class="input" name="tier"><% cap.tiers.forEach(function (t) { %><option value="<%= t.tier %>"<%= t.tier === 4 ? ' selected' : '' %>><%= t.label %> · <%= t.per %> partner<%= t.per === 1 ? '' : 's' %> (<%= U.num(t.cities) %> of <%= U.num(t.maxCities) %> cities)</option><% }) %></select></label>
+      <label class="field"><span>Notes <span class="hint">optional</span></span><input class="input" name="notes" placeholder="PIN codes or boundary"></label>
+      <button class="btn btn-primary" type="submit">Add city</button>
+    </form>
+    <form class="card" method="post" action="/admin/districts" style="margin-top:16px">
+      <%- csrfField() %>
+      <h3>Add many cities</h3>
+      <p class="muted small">One per line: <code>City, State, Tier</code>. Leave the tier off to use the one picked below.</p>
+      <label class="field"><span>Cities</span><textarea class="input" name="bulk" rows="7" placeholder="Pune, Maharashtra, 1&#10;Nashik, Maharashtra, 2&#10;Satara, Maharashtra, 3"></textarea></label>
+      <label class="field"><span>Default tier</span><select class="input" name="tier"><% tiers.forEach(function (t) { %><option value="<%= t %>"<%= t === 4 ? ' selected' : '' %>><%= tierLabels[t] %></option><% }) %></select></label>
+      <button class="btn btn-soft" type="submit">Add cities</button>
+    </form>
+  </div>
 </div>
 <%- include('../partials/app-end') %>

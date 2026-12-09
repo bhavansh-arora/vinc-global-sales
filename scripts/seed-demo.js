@@ -151,12 +151,12 @@ async function main() {
   const PRODUCT = { lms: products[1], lab: products[2], building: products[3], ai: products[4] };
 
   const people = [
-    { key: 'priya', name: 'Priya Raghavan', city: 'Bengaluru', district: 'Bengaluru North', status: 'active', join: -48, work: { p: 0.92, min: 2, max: 4, today: 2 }, kyc: 'verified', occupation: 'Final-year B.Com student', college: 'Mount Carmel College', about: 'I ran the placement cell at college and love talking to principals.' },
+    { key: 'priya', name: 'Priya Raghavan', city: 'Bengaluru', district: 'Bengaluru', status: 'active', join: -48, work: { p: 0.92, min: 2, max: 4, today: 2 }, kyc: 'verified', occupation: 'Final-year B.Com student', college: 'Mount Carmel College', about: 'I ran the placement cell at college and love talking to principals.' },
     { key: 'rahul', name: 'Rahul Shetty', city: 'Mangaluru', district: 'Dakshina Kannada (Mangaluru)', status: 'active', join: -44, work: { p: 0.72, min: 1, max: 3, today: 1 }, kyc: 'verified', occupation: 'MBA student', college: 'St Aloysius College', about: 'Part-time; free on most afternoons and Saturdays.' },
     { key: 'vikram', name: 'Vikram Rao', city: 'Tumakuru', district: 'Tumakuru', status: 'exit_requested', join: -40, until: -3, work: { p: 0.55, min: 1, max: 2 }, kyc: 'verified', occupation: 'Engineering graduate', college: 'SIT Tumakuru', about: 'Preparing for higher studies.' },
     { key: 'sneha', name: 'Sneha Kulkarni', city: 'Hubballi', district: 'Dharwad (Hubballi-Dharwad)', status: 'active', join: -30, ref: 'priya', work: { p: 0.8, min: 1, max: 3, today: 1 }, kyc: null, occupation: 'B.Ed student', college: 'Karnatak University', about: 'Did my teaching practice in three schools in Hubballi.' },
     { key: 'arjun', name: 'Arjun Mehta', city: 'Mysuru', district: 'Mysuru', status: 'active', join: -26, work: { p: 0.62, min: 1, max: 3 }, kyc: 'submitted', occupation: 'Freelance event manager', college: '', about: 'I know many school managements in Mysuru through school events.' },
-    { key: 'ananya', name: 'Ananya Iyer', city: 'Bengaluru', district: 'Bengaluru South', status: 'active', join: -24, until: -9, work: { p: 0.5, min: 1, max: 2 }, kyc: 'rejected', occupation: 'M.Sc student', college: 'Christ University', about: 'Interested in ed-tech.' },
+    { key: 'ananya', name: 'Ananya Iyer', city: 'Bengaluru', district: 'Bengaluru', status: 'active', join: -24, until: -9, work: { p: 0.5, min: 1, max: 2 }, kyc: 'rejected', occupation: 'M.Sc student', college: 'Christ University', about: 'Interested in ed-tech.' },
     { key: 'kavya', name: 'Kavya Nair', city: 'Udupi', district: 'Udupi', status: 'onboarding', join: -3, passed: 2, occupation: 'BBA graduate', college: 'MGM College', about: 'Looking for flexible work while I prepare for the CAT.' },
     { key: 'irfan', name: 'Mohammed Irfan', city: 'Belagavi', preferred: 'Belagavi', status: 'applied', join: -2, occupation: 'B.Sc student', college: 'RLS Institute', about: 'I tutor Grade 8 students and know the schools around Tilakwadi.' },
     { key: 'divya', name: 'Divya Hegde', city: 'Shivamogga', preferred: 'Shivamogga', status: 'applied', join: -1, ref: 'priya', occupation: 'Recent graduate', college: 'Sahyadri Arts College', about: 'Priya told me about the programme. I am free full-time.' },
@@ -180,7 +180,7 @@ async function main() {
     p.vinc_id = vincId;
     db.prepare('UPDATE users SET vinc_id = ?, approved_at = ?, approved_by = ?, last_login_at = ? WHERE id = ?')
       .run(vincId, stamp(approved, 12), adminId, stamp(day(Math.min(0, (p.until ?? 0))), 9, 30), id);
-    db.prepare('UPDATE districts SET exec_id = ?, assigned_at = ? WHERE id = ?').run(id, stamp(approved, 12), districtId(p.district));
+    db.prepare('INSERT INTO seats (district_id, user_id, assigned_at) VALUES (?,?,?)').run(districtId(p.district), id, stamp(approved, 12));
     audit(adminId, 'partner.approved', 'user', id, `${vincId} · ${p.district}`, stamp(approved, 12));
 
     // Training: every required module passed (or the first few for someone still onboarding).
@@ -252,9 +252,9 @@ async function main() {
     const did = districtId(p.district);
     const name = schoolName(did);
     const total = between(4, 24) * 50;
-    const r = db.prepare(`INSERT INTO schools (district_id, name, name_key, board, locality, pin, contact_name, contact_role, contact_phone, total_students, students_6_8, stage, created_by, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(did, name, U.nameKey(name), pick(BOARDS), pick(['Main road', 'Old town', 'Ring road', 'Station area', 'New extension', 'Temple street']),
-      String(between(560001, 591999)), pick(PEOPLE_MET), pick(ROLES), `90000 ${between(20000, 99999)}`, total, Math.round(total * 0.25), stage, createdBy, stamp(date, 9), stamp(date, 9));
+    const r = db.prepare(`INSERT INTO schools (district_id, name, name_key, board, locality, pin, contact_name, contact_role, contact_phone, total_students, students_6_8, stage, created_by, owner_id, created_at, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(did, name, U.nameKey(name), pick(BOARDS), pick(['Main road', 'Old town', 'Ring road', 'Station area', 'New extension', 'Temple street']),
+      String(between(560001, 591999)), pick(PEOPLE_MET), pick(ROLES), `90000 ${between(20000, 99999)}`, total, Math.round(total * 0.25), stage, createdBy, p.id, stamp(date, 9), stamp(date, 9));
     return db.prepare('SELECT * FROM schools WHERE id = ?').get(r.lastInsertRowid);
   }
   // Each district starts with a short list of leads from the VINC team.

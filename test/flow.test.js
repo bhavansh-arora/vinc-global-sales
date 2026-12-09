@@ -51,6 +51,15 @@ test('a form posted without a CSRF token is refused', async () => {
   assert.equal(res.status, 403);
 });
 
+test('an admin can be given a short login ID', async () => {
+  const id = createAdmin(ADMIN.email, ADMIN.password, 'Test Admin', { loginId: 'admin' });
+  assert.equal(db.prepare('SELECT vinc_id FROM users WHERE id = ?').get(id).vinc_id, 'ADMIN');
+  const res = await client(srv.base).login('admin', ADMIN.password);
+  assert.equal(res.headers.get('location'), '/admin');
+  assert.throws(() => createAdmin('other-admin@example.com', 'another-pass-1', 'Other', { loginId: 'Admin' }), /already in use/);
+  assert.throws(() => createAdmin(ADMIN.email, ADMIN.password, 'Test Admin', { loginId: 'VG-SAL-1' }), /login ID/);
+});
+
 test('the admin uploads and activates an agreement', async () => {
   await admin.login(ADMIN.email, ADMIN.password);
   const buf = await pdf.sampleAgreement();
@@ -68,28 +77,28 @@ test('the sign-up form checks the state and district', async () => {
   assert.match(page, /Maharashtra/, 'every state is offered');
   const visitor = client(srv.base);
   await visitor.get('/apply');
-  const base_ = { name: 'Test Person', phone: '90000 55555', city: 'Pune', occupation: 'Student', password: 'longpassword1', password2: 'longpassword1', adult: 'on', consent: 'on' };
-  let r = await visitor.post('/apply', { ...base_, email: 'nostate@example.com', district: 'n:Pune' }, { from: '/apply' });
+  const base_ = { name: 'Test Person', phone: '90000 55555', city: 'Nashik', occupation: 'Student', password: 'longpassword1', password2: 'longpassword1', adult: 'on', consent: 'on' };
+  let r = await visitor.post('/apply', { ...base_, email: 'nostate@example.com', district: 'n:Nashik' }, { from: '/apply' });
   assert.equal(r.status, 400, 'a state is required');
-  r = await visitor.post('/apply', { ...base_, email: 'wrongstate@example.com', state: 'Kerala', district: 'n:Pune' }, { from: '/apply' });
+  r = await visitor.post('/apply', { ...base_, email: 'wrongstate@example.com', state: 'Kerala', district: 'n:Nashik' }, { from: '/apply' });
   assert.equal(r.status, 400, 'the district must belong to the state');
   r = await visitor.post('/apply', { ...base_, email: 'typed@example.com', state: 'Goa', district: 'other', district_other: '' }, { from: '/apply' });
   assert.equal(r.status, 400, 'a typed district needs a name');
-  r = await visitor.post('/apply', { ...base_, email: 'pune@example.com', state: 'Maharashtra', district: 'n:Pune' }, { from: '/apply' });
+  r = await visitor.post('/apply', { ...base_, email: 'nashik@example.com', state: 'Maharashtra', district: 'n:Nashik' }, { from: '/apply' });
   assert.equal(r.status, 302);
-  const u = db.prepare('SELECT * FROM users WHERE email = ?').get('pune@example.com');
+  const u = db.prepare('SELECT * FROM users WHERE email = ?').get('nashik@example.com');
   assert.equal(u.pref_state, 'Maharashtra');
-  assert.equal(u.pref_district, 'Pune');
-  assert.equal(u.preferred_district_id, null, 'Pune is not a VINC territory yet');
+  assert.equal(u.pref_district, 'Nashik');
+  assert.equal(u.preferred_district_id, null, 'Nashik is not a VINC territory yet');
   // The admin sees it and can make it a territory in one click.
   const detail = await admin.html(`/admin/partners/${u.id}`);
-  assert.match(detail, /Pune, Maharashtra/);
+  assert.match(detail, /Nashik, Maharashtra/);
   assert.match(detail, /Add it as a territory/);
-  r = await admin.post('/admin/districts', { name: 'Pune', state: 'Maharashtra', back: `/admin/partners/${u.id}` }, { from: `/admin/partners/${u.id}` });
+  r = await admin.post('/admin/districts', { name: 'Nashik', state: 'Maharashtra', tier: '2', back: `/admin/partners/${u.id}` }, { from: `/admin/partners/${u.id}` });
   assert.equal(r.headers.get('location'), `/admin/partners/${u.id}`);
-  assert.ok(db.prepare("SELECT 1 FROM districts WHERE name = 'Pune' AND state = 'Maharashtra'").get());
+  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Nashik' AND state = 'Maharashtra'").get().tier, 2);
   db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
-  db.prepare("DELETE FROM districts WHERE name = 'Pune'").run();
+  db.prepare("DELETE FROM districts WHERE name = 'Nashik'").run();
 });
 
 test('someone applies and waits for approval', async () => {
@@ -119,7 +128,7 @@ test('the admin approves with a district and a VINC ID is issued', async () => {
   const u = userRow();
   assert.equal(u.status, 'onboarding');
   assert.match(u.vinc_id, /^VG-SAL-/);
-  assert.equal(db.prepare('SELECT exec_id FROM districts WHERE id = ?').get(district).exec_id, u.id);
+  assert.deepEqual(P.districtsOf(u.id).map((d) => d.id), [district], 'the partner holds a seat in Mysuru');
   assert.equal((await partner.get('/app/visits/new')).status, 302, 'no visits before onboarding is done');
 });
 
@@ -190,6 +199,75 @@ test('partners only see their own schools and files', async () => {
   assert.notEqual((await partner.get('/files/kyc/1/pan')).status, 200);
 });
 
+test('a city holds as many partners as its tier allows, and each keeps their own schools', async () => {
+  const mysuru = db.prepare("SELECT * FROM districts WHERE name = 'Mysuru'").get();
+  assert.equal(mysuru.tier, 2);
+  assert.equal(P.seatsPerCity(2), 3);
+  const bcrypt = require('bcryptjs');
+  const mk = (name, email) => db.prepare(`INSERT INTO users (role, name, email, password_hash, status, vinc_id) VALUES ('exec', ?, ?, ?, 'active', ?)`)
+    .run(name, email, bcrypt.hashSync('second-partner-1', 4), `VG-SAL-T${email.length}${name.length}`).lastInsertRowid;
+  const ravi = mk('Ravi Gowda', 'ravi@example.com');
+  const meena = mk('Meena Das', 'meena@example.com');
+  const extra = mk('Extra Person', 'extra-person@example.com');
+  assert.equal(P.takeSeat(ravi, mysuru.id), 'ok');
+  assert.equal(P.takeSeat(ravi, mysuru.id), 'already');
+  assert.equal(P.takeSeat(meena, mysuru.id), 'ok');
+  assert.equal(P.takeSeat(extra, mysuru.id), 'full', 'a Tier 2 city takes 3 partners, no more');
+  const t = P.territories().find((d) => d.id === mysuru.id);
+  assert.equal(t.filled, 3);
+  assert.equal(t.open, 0);
+
+  // The partner's school from the visit test is theirs alone.
+  const asha = db.prepare("SELECT id FROM schools WHERE name = ?").get("St. Joseph's High School");
+  assert.equal(db.prepare('SELECT owner_id FROM schools WHERE id = ?').get(asha.id).owner_id, userId());
+  const second = client(srv.base);
+  await second.login('ravi@example.com', 'second-partner-1');
+  assert.equal((await second.get(`/app/schools/${asha.id}`)).status, 404, 'another partner in the same city cannot open it');
+  assert.equal((await partner.get(`/app/schools/${asha.id}`)).status, 200);
+
+  // An unassigned school in the city is open to every partner there until one of them works it.
+  const open = db.prepare("INSERT INTO schools (district_id, name, name_key) VALUES (?, 'Open Lead School', 'open lead school')").run(mysuru.id).lastInsertRowid;
+  assert.equal((await second.get(`/app/schools/${open}`)).status, 200);
+  assert.equal((await partner.get(`/app/schools/${open}`)).status, 200);
+  db.prepare('UPDATE schools SET owner_id = ? WHERE id = ?').run(ravi, open);
+  assert.equal((await partner.get(`/app/schools/${open}`)).status, 404, 'once claimed it belongs to that partner');
+
+  // The admin's applicant page reports a full city.
+  const r = await admin.post(`/admin/partners/${extra}/districts`, { add: String(mysuru.id) }, { from: `/admin/partners/${extra}` });
+  assert.equal(r.status, 302);
+  assert.equal(P.districtsOf(extra).length, 0);
+
+  // Taking a partner out releases their schools in that city.
+  P.leaveSeat(ravi, mysuru.id);
+  assert.equal(db.prepare('SELECT owner_id FROM schools WHERE id = ?').get(open).owner_id, null);
+  P.leaveSeat(meena, mysuru.id);
+  db.prepare('DELETE FROM schools WHERE id = ?').run(open);
+  db.prepare('DELETE FROM users WHERE id IN (?, ?, ?)').run(ravi, meena, extra);
+});
+
+test('each tier has a city limit', async () => {
+  const S = require('../src/settings');
+  const before = S.get('tier1_cities');
+  const have = db.prepare('SELECT COUNT(*) c FROM districts WHERE tier = 1 AND active = 1').get().c;
+  assert.equal(have, 8, 'the 8 Tier 1 cities are seeded');
+  assert.equal(P.capacity().maxSeats, 8 * 5 + 98 * 3 + 250 * 2 + 440 * 1);
+  let r = await admin.post('/admin/districts', { name: 'Surat', state: 'Gujarat', tier: '1' }, { from: '/admin/districts' });
+  assert.equal(r.status, 302);
+  assert.equal(db.prepare("SELECT 1 FROM districts WHERE name = 'Surat'").get(), undefined, 'a 9th Tier 1 city is refused');
+  r = await admin.post('/admin/districts', { bulk: 'Surat, Gujarat, 2\nVadodara, Gujarat\nnonsense', tier: '3' }, { from: '/admin/districts' });
+  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Surat'").get().tier, 2);
+  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Vadodara'").get().tier, 3, 'a line with no tier uses the default');
+  const surat = db.prepare("SELECT id FROM districts WHERE name = 'Surat'").get().id;
+  await admin.post(`/admin/districts/${surat}`, { name: 'Surat', state: 'Gujarat', tier: '1', active: 'on' }, { from: '/admin/districts' });
+  assert.equal(db.prepare('SELECT tier FROM districts WHERE id = ?').get(surat).tier, 2, 'moving a city into a full tier is refused');
+  S.set('tier1_cities', 9);
+  await admin.post(`/admin/districts/${surat}`, { name: 'Surat', state: 'Gujarat', tier: '1', active: 'on' }, { from: '/admin/districts' });
+  assert.equal(db.prepare('SELECT tier FROM districts WHERE id = ?').get(surat).tier, 1, 'raising the limit makes room');
+  S.set('tier1_cities', before);
+  db.prepare("DELETE FROM districts WHERE name IN ('Surat', 'Vadodara')").run();
+  assert.match(await client(srv.base).html('/'), /1,274 seats across 796 cities/);
+});
+
 test('the admin rejects a visit and its points are voided', async () => {
   const v = db.prepare('SELECT * FROM visits WHERE user_id = ?').get(userId());
   const res = await admin.post(`/admin/visits/${v.id}/reject`, { note: 'Duplicate entry' }, { from: '/admin/activity' });
@@ -245,7 +323,7 @@ test('KYC, encashment and payout: TDS on the payslip, UTR recorded', async () =>
   assert.match(slip, /980/);
 });
 
-test('exit: request, admin clearance, final settlement and the district is freed', async () => {
+test('exit: request, admin clearance, final settlement and the seat is freed', async () => {
   const lastDay = U.addDays(U.today(), 10);
   const res = await partner.post('/app/exit', { reason_type: 'Studies or exams', last_day: lastDay, declare: 'on', declaration_name: PARTNER.name, handover: 'All leads are in the portal.' }, { from: '/app/profile' });
   assert.equal(res.status, 302);
@@ -255,7 +333,8 @@ test('exit: request, admin clearance, final settlement and the district is freed
   await admin.post(`/admin/exits/${ex.id}/clear`, { note: 'Handover checked' }, { from: '/admin/exits' });
   const u = userRow();
   assert.equal(u.status, 'exited');
-  assert.equal(db.prepare('SELECT COUNT(*) c FROM districts WHERE exec_id = ?').get(u.id).c, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM seats WHERE user_id = ?').get(u.id).c, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM schools WHERE owner_id = ?').get(u.id).c, 0, 'their schools are released to the city');
   const fin = db.prepare("SELECT * FROM payouts WHERE user_id = ? AND kind = 'final'").get(u.id);
   assert.equal(fin.points, 260, 'remaining points are settled');
   assert.equal(P.balance(u.id), 0);

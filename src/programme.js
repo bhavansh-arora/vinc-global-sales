@@ -15,7 +15,70 @@ function hasSignedCurrent(userId) {
   const a = currentAgreement();
   return !!(a && signatureFor(userId, a.id));
 }
-const districtsOf = (userId) => db.prepare('SELECT * FROM districts WHERE exec_id = ? ORDER BY name').all(userId);
+
+/* ---------------- Territories and seats ---------------- */
+// A territory (city or district) has a tier; the tier sets how many partners it holds.
+// Partners in the same city never share a school: each school belongs to whoever registered it.
+
+const TIERS = [1, 2, 3, 4];
+const TIER_LABELS = { 1: 'Tier 1', 2: 'Tier 2', 3: 'Tier 3', 4: 'Tier 4' };
+const tierOf = (t) => (TIERS.includes(Number(t)) ? Number(t) : 4);
+const seatsPerCity = (tier) => Math.max(1, Math.round(Number(S.get(`tier${tierOf(tier)}_seats`)) || 1));
+const citiesAllowed = (tier) => Math.max(0, Math.round(Number(S.get(`tier${tierOf(tier)}_cities`)) || 0));
+
+const districtsOf = (userId) => db.prepare(`SELECT d.*, s.assigned_at AS seat_since FROM districts d JOIN seats s ON s.district_id = d.id
+  WHERE s.user_id = ? ORDER BY d.name`).all(userId);
+
+/** Every territory with its seat count, filled seats and partner names. */
+function territories({ activeOnly = false } = {}) {
+  return db.prepare(`SELECT d.*,
+      (SELECT COUNT(*) FROM seats s WHERE s.district_id = d.id) AS filled,
+      (SELECT group_concat(u.name || '|' || u.id, ';') FROM seats s JOIN users u ON u.id = s.user_id WHERE s.district_id = d.id) AS partner_list
+    FROM districts d ${activeOnly ? 'WHERE d.active = 1' : ''} ORDER BY d.state, d.name`).all().map((d) => {
+    const seats = seatsPerCity(d.tier);
+    const partners = (d.partner_list || '').split(';').filter(Boolean).map((x) => { const [name, id] = x.split('|'); return { name, id: Number(id) }; });
+    return { ...d, tier: tierOf(d.tier), seats, open: Math.max(0, seats - d.filled), partners };
+  });
+}
+
+/** Programme size by tier: cities added vs allowed, seats filled vs available. */
+function capacity() {
+  const all = territories({ activeOnly: true });
+  const tiers = TIERS.map((t) => {
+    const rows = all.filter((d) => d.tier === t);
+    const per = seatsPerCity(t);
+    const max = citiesAllowed(t);
+    return { tier: t, label: TIER_LABELS[t], per, maxCities: max, maxSeats: max * per, cities: rows.length, seats: rows.reduce((n, d) => n + d.seats, 0), filled: rows.reduce((n, d) => n + d.filled, 0) };
+  });
+  const sum = (k) => tiers.reduce((n, t) => n + t[k], 0);
+  return { tiers, maxCities: sum('maxCities'), maxSeats: sum('maxSeats'), cities: sum('cities'), seats: sum('seats'), filled: sum('filled'), open: sum('seats') - sum('filled') };
+}
+
+/** Give a partner a seat in a territory. Returns 'ok', 'already', 'full' or 'missing'. */
+function takeSeat(userId, districtId) {
+  const d = db.prepare('SELECT * FROM districts WHERE id = ? AND active = 1').get(districtId);
+  if (!d) return 'missing';
+  if (db.prepare('SELECT 1 FROM seats WHERE district_id = ? AND user_id = ?').get(districtId, userId)) return 'already';
+  const filled = db.prepare('SELECT COUNT(*) c FROM seats WHERE district_id = ?').get(districtId).c;
+  if (filled >= seatsPerCity(d.tier)) return 'full';
+  db.prepare('INSERT INTO seats (district_id, user_id, assigned_at) VALUES (?,?,?)').run(districtId, userId, U.nowIso());
+  return 'ok';
+}
+
+/** Take a partner out of a territory. Their schools there become unassigned, for another partner in the city to pick up. */
+function leaveSeat(userId, districtId) {
+  db.prepare('DELETE FROM seats WHERE district_id = ? AND user_id = ?').run(districtId, userId);
+  db.prepare('UPDATE schools SET owner_id = NULL WHERE owner_id = ? AND district_id = ?').run(userId, districtId);
+}
+function leaveAllSeats(userId) {
+  for (const d of districtsOf(userId)) leaveSeat(userId, d.id);
+}
+
+/** SQL condition for "schools this partner works": their own, plus unassigned schools in their territories. */
+function mySchoolsSql(userId, a = 's') {
+  const id = Number(userId) | 0;
+  return `(${a}.owner_id = ${id} OR (${a}.owner_id IS NULL AND ${a}.district_id IN (SELECT district_id FROM seats WHERE user_id = ${id})))`;
+}
 
 function trainingStatus(userId) {
   const mods = db.prepare(`SELECT m.id, m.title, m.required, m.minutes, m.category, m.kind, m.summary,
@@ -228,7 +291,7 @@ function leaderboard(per = U.period(), limit = 50) {
       (SELECT COUNT(*) FROM visits v WHERE v.user_id = u.id AND substr(v.visit_date,1,7) = ? AND v.status = 'ok') AS visits,
       (SELECT COUNT(*) FROM deals d WHERE d.user_id = u.id AND d.status = 'confirmed' AND substr(d.created_at,1,7) = ?) AS deals,
       COALESCE((SELECT SUM(points) FROM ledger l WHERE l.user_id = u.id AND l.status = 'approved' AND l.kind != 'encash' AND l.points > 0),0) AS lifetime,
-      (SELECT group_concat(name, ', ') FROM districts dd WHERE dd.exec_id = u.id) AS districts
+      (SELECT group_concat(dd.name, ', ') FROM districts dd JOIN seats st ON st.district_id = dd.id WHERE st.user_id = u.id) AS districts
     FROM users u WHERE u.role = 'exec' AND u.status IN ('active','exit_requested')
     ORDER BY points DESC, deals DESC, visits DESC, u.name LIMIT ?`).all(per, per, per, limit);
   return rows.map((r, i) => ({ ...r, rank: i + 1, level: levelFor(r.lifetime).level }));
@@ -280,7 +343,8 @@ const KIND_LABELS = {
 };
 
 module.exports = {
-  currentAgreement, signatureFor, hasSignedCurrent, districtsOf, trainingStatus, kycOf, onboarding, maybeActivate, checkCertification, canWork,
+  currentAgreement, signatureFor, hasSignedCurrent, districtsOf, territories, capacity, takeSeat, leaveSeat, leaveAllSeats, mySchoolsSql,
+  TIERS, TIER_LABELS, tierOf, seatsPerCity, citiesAllowed, trainingStatus, kycOf, onboarding, maybeActivate, checkCertification, canWork,
   credit, voidEntries, balance, lifetime, earnedIn, pendingDealPoints, levels, levelFor, dealPoints, visitPoints, targetsFor, monthStats,
   afterVisit, confirmDeal, streak, weekActiveDays, projection, leaderboard, encashStatus, createPayout, STAGES, STATUS_LABELS, KIND_LABELS,
 };

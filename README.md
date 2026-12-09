@@ -1,27 +1,28 @@
 # VINC Sales Partner Portal
 
-A portal for the young people who sell VINC products and services to schools. Partners apply, get a district of their own, sign the partner agreement online, train themselves from the document vault, log every school visit with the school's feedback, earn points, and cash the points out to their bank account each month. Admins see all the activity in one dashboard and run approvals, deals, KYC, payouts and exits.
+A portal for the young people who sell VINC products and services to schools. Partners apply, take a seat in a city, sign the partner agreement online, train themselves from the document vault, log every school visit with the school's feedback, earn points, and cash the points out to their bank account each month. Admins see all the activity in one dashboard and run approvals, deals, KYC, payouts and exits.
 
 It uses the vinc-global.com design system: the same colours, type, buttons and cards, in light and dark mode.
 
 ## What's inside
 
 **For partners** (`/app`)
-- **Apply and onboard.** Apply in two minutes. Once approved, a checklist walks the partner through three steps: district assigned, agreement signed, training passed. The account turns active by itself when all three are done.
+- **Apply and onboard.** Apply in two minutes. Once approved, a checklist walks the partner through three steps: city assigned, agreement signed, training passed. The account turns active by itself when all three are done.
 - **E-signature.** The partner reads the agreement in the portal, types their full name and draws a signature. The portal stamps every page and adds a certificate page with the signer, time, IP address and the document's SHA-256 fingerprint. Both sides can download the signed copy. When the admin publishes a new version, everyone is asked to sign again before they can keep working.
 - **Training vault.** Articles, PDFs, videos (YouTube, Vimeo or uploaded), files and links, each with an optional quiz and pass mark. Passing every required module makes the partner VINC Certified, with a printable certificate and a welcome bonus.
 - **Visits and feedback.** Log a visit in under a minute: school (or add a new one on the spot), visit type, who they met, what the school said, interest 1–5, mood, products discussed, objections, next step and follow-up date. Each partner also gets a school pipeline (lead → contacted → demo → proposal → won/lost) and follow-up reminders.
 - **Deals.** Submit a sale with an optional PO or invoice. Points are credited when the admin confirms it.
 - **Wallet.** Balance, pending points, history by month, encashment, payslips showing TDS.
 - **Motivation.** Monthly leaderboard with a podium, five levels with deal-point multipliers, streaks, weekly consistency bonus, monthly visit and deal targets, and a referral bonus.
-- **Exit.** The partner asks to leave, gives a last day and a handover note, and signs an exit declaration. The admin clears the exit, the remaining points are settled in a final payout, and the district is freed.
+- **Exit.** The partner asks to leave, gives a last day and a handover note, and signs an exit declaration. The admin clears the exit, the remaining points are settled in a final payout, and their seat opens up; their schools in that city become unassigned for the next partner.
 
 **For admins** (`/admin`)
 - **Dashboard.** Visits today and this month, deals won, points owed, visits per day, top partners, the school pipeline, the latest visit feedback, and partners who have gone quiet. Work waiting in the queues is shown at the top.
 - **Activity.** Every visit, filtered by date, partner, district, visit type, mood and status, with a CSV export. Fake or duplicate visits can be rejected, which removes their points.
-- **Partners.** Approve applications and assign districts (this issues the VG-SAL-XXXXXX ID). Reject, suspend, reactivate, adjust points, set targets, reset passwords, or end an engagement.
+- **Partners.** Approve applications and assign cities (this issues the VG-SAL-XXXXXX ID). Reject, suspend, reactivate, adjust points, set targets, reset passwords, or end an engagement.
 - **Queues.** Deals to confirm, KYC to verify (viewing PAN or bank details is logged), payouts (approve, download the bank file, mark as paid with the UTR), and exits to clear.
-- **Programme.** Training vault and quizzes, agreements (upload and publish a version), districts, points per visit type, products and deal points, levels, announcements, settings, admins, and the audit log.
+- **Territories.** Cities are grouped in four tiers. Out of the box the programme allows Tier 1: 8 cities × 5 partners, Tier 2: 98 × 3, Tier 3: 250 × 2 and Tier 4: 440 × 1, or 1,274 partner seats across 796 cities; both numbers per tier are in Settings. Partners in the same city each keep the schools they open; an unassigned school belongs to whoever in the city works it first. Add cities one at a time or paste many as `City, State, Tier` lines.
+- **Programme.** Training vault and quizzes, agreements (upload and publish a version), territories, points per visit type, products and deal points, levels, announcements, settings, admins, and the audit log.
 
 ## Rules you can change (Admin → Settings / Products & points)
 
@@ -73,6 +74,8 @@ Without demo data, create your first admin and start:
 ```bash
 npm run create-admin -- --email you@vinc-global.com --name "Your Name"
 ```
+
+Add `--id admin` to also log in with the short ID `admin` instead of the email. On a server set up by `deploy/install.sh`, use `sudo bash deploy/admin.sh --id admin` (it runs as the app's user with its settings). Either way the password is typed at a hidden prompt.
 
 ```bash
 npm test

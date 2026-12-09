@@ -38,15 +38,16 @@ router.use((req, res, next) => {
     needsSignature: ['active', 'exit_requested'].includes(u.status) && !P.hasSignedCurrent(u.id) && !!P.currentAgreement(),
     followupsDue: db.prepare(`SELECT COUNT(*) c FROM schools s JOIN districts d ON d.id = s.district_id
       JOIN visits v ON v.id = (SELECT id FROM visits WHERE school_id = s.id AND status='ok' ORDER BY visit_date DESC, id DESC LIMIT 1)
-      WHERE d.exec_id = ? AND s.stage NOT IN ('won','lost') AND v.next_followup IS NOT NULL AND v.next_followup <= ?`).get(u.id, U.today()).c,
+      WHERE ${P.mySchoolsSql(u.id)} AND s.stage NOT IN ('won','lost') AND v.next_followup IS NOT NULL AND v.next_followup <= ?`).get(U.today()).c,
   };
   next();
 });
 
 const myDistrictIds = (uid) => P.districtsOf(uid).map((d) => d.id);
+/** A school this partner may work: their own, or an unassigned one in one of their territories. */
 function mySchool(uid, id) {
-  const s = db.prepare('SELECT s.*, d.name AS district_name, d.exec_id FROM schools s JOIN districts d ON d.id = s.district_id WHERE s.id = ?').get(id);
-  return s && s.exec_id === uid ? s : null;
+  return db.prepare(`SELECT s.*, d.name AS district_name FROM schools s JOIN districts d ON d.id = s.district_id
+    WHERE s.id = ? AND ${P.mySchoolsSql(uid)}`).get(id) || null;
 }
 function back(req, res, fallback) { res.redirect(req.get('referer') || fallback); }
 
@@ -71,12 +72,12 @@ router.get('/', (req, res) => {
   const followups = db.prepare(`SELECT s.id, s.name, s.stage, v.next_followup, v.next_step FROM schools s
     JOIN districts d ON d.id = s.district_id
     JOIN visits v ON v.id = (SELECT id FROM visits WHERE school_id = s.id AND status='ok' ORDER BY visit_date DESC, id DESC LIMIT 1)
-    WHERE d.exec_id = ? AND s.stage NOT IN ('won','lost') AND v.next_followup IS NOT NULL AND v.next_followup <= ?
-    ORDER BY v.next_followup`).all(u.id, U.addDays(U.today(), 7));
+    WHERE ${P.mySchoolsSql(u.id)} AND s.stage NOT IN ('won','lost') AND v.next_followup IS NOT NULL AND v.next_followup <= ?
+    ORDER BY v.next_followup`).all(U.addDays(U.today(), 7));
   const dueCount = followups.filter((f) => f.next_followup <= U.today()).length;
   const recent = db.prepare(`SELECT v.*, s.name AS school, t.label AS type_label FROM visits v JOIN schools s ON s.id = v.school_id
     JOIN visit_types t ON t.key = v.visit_type WHERE v.user_id = ? ORDER BY v.visit_date DESC, v.id DESC LIMIT 5`).all(u.id);
-  const pipeline = db.prepare(`SELECT s.stage, COUNT(*) c FROM schools s JOIN districts d ON d.id = s.district_id WHERE d.exec_id = ? GROUP BY s.stage`).all(u.id);
+  const pipeline = db.prepare(`SELECT s.stage, COUNT(*) c FROM schools s WHERE ${P.mySchoolsSql(u.id)} GROUP BY s.stage`).all();
   const board = P.leaderboard(per, 200);
   const mine = board.find((r) => r.id === u.id);
   res.render('exec/dashboard', {
@@ -92,7 +93,7 @@ router.get('/', (req, res) => {
 function visitFormData(uid) {
   return {
     schools: db.prepare(`SELECT s.id, s.name, s.stage, s.locality, d.name AS district FROM schools s JOIN districts d ON d.id = s.district_id
-      WHERE d.exec_id = ? ORDER BY s.name`).all(uid),
+      WHERE ${P.mySchoolsSql(uid)} ORDER BY s.name`).all(),
     types: db.prepare('SELECT * FROM visit_types WHERE active = 1 ORDER BY sort').all(),
     products: db.prepare('SELECT id, name FROM products WHERE active = 1 ORDER BY sort').all(),
     districts: P.districtsOf(uid),
@@ -128,7 +129,7 @@ router.post('/visits', (req, res) => {
     if (!dids.includes(f.ns_district)) errors.ns_district = 'Choose one of your districts.';
     if (f.ns_pin && !/^\d{6}$/.test(f.ns_pin)) errors.ns_pin = 'PIN codes have 6 digits.';
     const dup = !errors.ns_name && dids.includes(f.ns_district) && db.prepare('SELECT id FROM schools WHERE district_id = ? AND name_key = ?').get(f.ns_district, U.nameKey(f.ns_name));
-    if (dup) errors.ns_name = 'This school is already in your list. Pick it from the list above.';
+    if (dup) errors.ns_name = mySchool(u.id, dup.id) ? 'This school is already in your list. Pick it from the list above.' : 'Another VINC partner in your city already works with this school.';
   } else {
     school = mySchool(u.id, f.school_id);
     if (!school) errors.school_id = 'Choose a school in your district, or add a new one.';
@@ -149,13 +150,15 @@ router.post('/visits', (req, res) => {
   const messages = [];
   const visitId = db.tx(() => {
     if (f.new_school) {
-      const r = db.prepare(`INSERT INTO schools (district_id, name, name_key, board, locality, pin, contact_name, contact_role, contact_phone, stage, created_by)
-        VALUES (?,?,?,?,?,?,?,?,?,'contacted',?)`).run(f.ns_district, f.ns_name, U.nameKey(f.ns_name), f.ns_board || null, f.ns_locality || null, f.ns_pin || null,
-        f.person_met || null, f.person_role || null, f.contact_phone || null, u.id);
+      const r = db.prepare(`INSERT INTO schools (district_id, name, name_key, board, locality, pin, contact_name, contact_role, contact_phone, stage, created_by, owner_id)
+        VALUES (?,?,?,?,?,?,?,?,?,'contacted',?,?)`).run(f.ns_district, f.ns_name, U.nameKey(f.ns_name), f.ns_board || null, f.ns_locality || null, f.ns_pin || null,
+        f.person_met || null, f.person_role || null, f.contact_phone || null, u.id, u.id);
       school = { id: r.lastInsertRowid, district_id: f.ns_district, name: f.ns_name, stage: 'contacted' };
       const lp = S.get('new_lead_points');
       if (lp > 0) { P.credit(u.id, lp, 'lead', { refType: 'school', refId: school.id, period: U.period(f.visit_date), note: `New school: ${f.ns_name}` }); messages.push(`+${lp} for adding a new school`); }
     }
+    // Visiting an unassigned school in one of your cities makes it yours.
+    if (!f.new_school && !school.owner_id) db.prepare('UPDATE schools SET owner_id = ? WHERE id = ? AND owner_id IS NULL').run(u.id, school.id);
     // Only the first visit to a school on a given day earns points.
     const sameDay = db.prepare("SELECT 1 FROM visits WHERE user_id = ? AND school_id = ? AND visit_date = ? AND status = 'ok'").get(u.id, school.id, f.visit_date);
     const pts = sameDay ? 0 : P.visitPoints(u.id, f.visit_date, f.visit_type);
@@ -196,14 +199,14 @@ router.get('/schools', (req, res) => {
       (SELECT COUNT(*) FROM visits v WHERE v.school_id = s.id AND v.status='ok') AS visit_count,
       (SELECT next_followup FROM visits v WHERE v.school_id = s.id AND v.status='ok' ORDER BY visit_date DESC, id DESC LIMIT 1) AS next_followup
     FROM schools s JOIN districts d ON d.id = s.district_id
-    WHERE d.exec_id = ? AND (? = '' OR s.stage = ?) AND (? = '' OR s.name LIKE ? OR s.locality LIKE ?)
+    WHERE ${P.mySchoolsSql(req.user.id)} AND (? = '' OR s.stage = ?) AND (? = '' OR s.name LIKE ? OR s.locality LIKE ?)
     ORDER BY CASE s.stage WHEN 'proposal' THEN 0 WHEN 'demo' THEN 1 WHEN 'contacted' THEN 2 WHEN 'lead' THEN 3 WHEN 'won' THEN 4 ELSE 5 END, s.name`)
-    .all(req.user.id, stage, stage, q, `%${q}%`, `%${q}%`);
+    .all(stage, stage, q, `%${q}%`, `%${q}%`);
   const soon = U.addDays(U.today(), 7);
   const isDue = (s) => s.next_followup && s.next_followup <= soon && !['won', 'lost'].includes(s.stage);
   const dueCount = due ? 0 : schools.filter(isDue).length;
   if (due) schools = schools.filter(isDue).sort((a, b) => a.next_followup.localeCompare(b.next_followup));
-  const counts = Object.fromEntries(db.prepare('SELECT s.stage, COUNT(*) c FROM schools s JOIN districts d ON d.id = s.district_id WHERE d.exec_id = ? GROUP BY s.stage').all(req.user.id).map((r) => [r.stage, r.c]));
+  const counts = Object.fromEntries(db.prepare(`SELECT s.stage, COUNT(*) c FROM schools s WHERE ${P.mySchoolsSql(req.user.id)} GROUP BY s.stage`).all().map((r) => [r.stage, r.c]));
   res.render('exec/schools', { title: 'My schools', schools, stage, q, counts, due, dueCount: due ? schools.length : dueCount, canWork: P.canWork(req.user) });
 });
 
@@ -239,8 +242,8 @@ router.post('/schools', (req, res) => {
   const errors = checkSchool(s, districts.map((d) => d.id));
   if (Object.keys(errors).length) return res.status(400).render('exec/school-form', { title: 'Add a school', school: s, districts, errors });
   const id = db.tx(() => {
-    const r = db.prepare(`INSERT INTO schools (district_id, name, name_key, board, locality, address, pin, contact_name, contact_role, contact_phone, contact_email, students_6_8, total_students, created_by)
-      VALUES (@district_id,@name,@nk,@board,@locality,@address,@pin,@contact_name,@contact_role,@contact_phone,@contact_email,@students_6_8,@total_students,@uid)`)
+    const r = db.prepare(`INSERT INTO schools (district_id, name, name_key, board, locality, address, pin, contact_name, contact_role, contact_phone, contact_email, students_6_8, total_students, created_by, owner_id)
+      VALUES (@district_id,@name,@nk,@board,@locality,@address,@pin,@contact_name,@contact_role,@contact_phone,@contact_email,@students_6_8,@total_students,@uid,@uid)`)
       .run({ ...s, nk: U.nameKey(s.name), uid: req.user.id });
     const lp = S.get('new_lead_points');
     if (lp > 0) P.credit(req.user.id, lp, 'lead', { refType: 'school', refId: r.lastInsertRowid, note: `New school: ${s.name}` });
@@ -290,6 +293,7 @@ router.post('/schools/:id/deals', up.withUpload('deal', 'proof'), (req, res) => 
   const r = db.prepare('INSERT INTO deals (user_id, school_id, product_id, quantity, amount, notes, proof_file) VALUES (?,?,?,?,?,?,?)')
     .run(req.user.id, s.id, product.id, quantity, amount, notes || null, up.rel(req.file, 'deals'));
   if (['lead', 'contacted', 'demo'].includes(s.stage)) db.prepare("UPDATE schools SET stage = 'proposal', updated_at = ? WHERE id = ?").run(U.nowIso(), s.id);
+  if (!s.owner_id) db.prepare('UPDATE schools SET owner_id = ? WHERE id = ? AND owner_id IS NULL').run(req.user.id, s.id);
   const est = P.dealPoints(product, { amount, quantity }, res.locals.me.level.level.mult).points;
   U.audit(db, req.user.id, 'deal.submitted', 'deal', r.lastInsertRowid, null, req.ip);
   req.flash('ok', `Deal submitted for confirmation. About ${U.num(est)} points arrive once the admin confirms it.`);
@@ -485,7 +489,7 @@ router.get('/refer', (req, res) => {
 router.get('/profile', (req, res) => {
   const kyc = P.kycOf(req.user.id);
   const exit = db.prepare("SELECT * FROM exits WHERE user_id = ? AND status = 'requested' ORDER BY id DESC").get(req.user.id);
-  const open = db.prepare(`SELECT s.id, s.name, s.stage FROM schools s JOIN districts d ON d.id = s.district_id WHERE d.exec_id = ? AND s.stage NOT IN ('won','lost') ORDER BY s.name`).all(req.user.id);
+  const open = db.prepare(`SELECT s.id, s.name, s.stage FROM schools s WHERE s.owner_id = ? AND s.stage NOT IN ('won','lost') ORDER BY s.name`).all(req.user.id);
   res.render('exec/profile', { title: 'Profile & KYC', kyc, exit, open, panPlain: '', errors: {} });
 });
 

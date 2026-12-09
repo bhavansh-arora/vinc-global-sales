@@ -1,31 +1,55 @@
 'use strict';
 // Create (or reset the password of) an admin account.
 //   npm run create-admin -- --email you@example.com --name "Your Name"
+//   npm run create-admin -- --email you@example.com --id admin   (also log in as "admin")
+//   npm run create-admin -- --id admin                          (the only admin, or the one already called "admin")
 // The password is asked for on the terminal, or read from ADMIN_PASSWORD.
 const bcrypt = require('bcryptjs');
 const db = require('../src/db');
 const U = require('../src/util');
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// A login ID is a short name such as "admin". It is stored upper-case, as VINC IDs are, and
+// the login form accepts it in any case. VG- is kept for the IDs the portal issues.
+const LOGIN_ID = /^[A-Za-z][A-Za-z0-9._-]{2,29}$/;
 
-/** Create an admin, or reset an existing admin's password. Returns the user id. */
-function createAdmin(email, password, name = 'VINC Admin') {
+function checkLoginId(loginId, userId) {
+  const id = String(loginId).trim().toUpperCase();
+  if (!LOGIN_ID.test(id) || id.startsWith('VG-')) throw new Error('Use 3 to 30 letters or digits for the login ID, starting with a letter (not VG-).');
+  const other = db.prepare('SELECT id FROM users WHERE vinc_id = ? AND id != ?').get(id, userId || 0);
+  if (other) throw new Error(`The login ID ${id.toLowerCase()} is already in use.`);
+  return id;
+}
+
+/** The admin a bare --id refers to: the one already using that login ID, or else the only admin. */
+function adminForId(loginId) {
+  const byId = db.prepare("SELECT * FROM users WHERE vinc_id = ? AND role = 'admin'").get(String(loginId).trim().toUpperCase());
+  if (byId) return byId;
+  const admins = db.prepare("SELECT * FROM users WHERE role = 'admin'").all();
+  return admins.length === 1 ? admins[0] : null;
+}
+
+/** Create an admin, or reset an existing admin's password. Optionally give them a short login ID. Returns the user id. */
+function createAdmin(email, password, name = 'VINC Admin', { loginId } = {}) {
   email = String(email || '').trim().toLowerCase();
   if (!EMAIL.test(email)) throw new Error('Enter a valid email address.');
   if (String(password || '').length < 10) throw new Error('Use a password of at least 10 characters.');
-  const hash = bcrypt.hashSync(String(password), 11);
   const existing = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (existing) {
-    if (existing.role !== 'admin') throw new Error('That email belongs to a sales partner account.');
-    db.prepare("UPDATE users SET password_hash = ?, status = 'active' WHERE id = ?").run(hash, existing.id);
-    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(existing.id);
-    U.audit(db, null, 'admin.password_reset_cli', 'user', existing.id, email);
-    return existing.id;
-  }
-  const r = db.prepare("INSERT INTO users (role, name, email, password_hash, status, vinc_id) VALUES ('admin',?,?,?,'active',?)")
-    .run(String(name).trim() || 'VINC Admin', email, hash, U.vincId('VG-ADM'));
-  U.audit(db, null, 'admin.created_cli', 'user', r.lastInsertRowid, email);
-  return r.lastInsertRowid;
+  if (existing && existing.role !== 'admin') throw new Error('That email belongs to a sales partner account.');
+  const id = loginId ? checkLoginId(loginId, existing && existing.id) : null;
+  const hash = bcrypt.hashSync(String(password), 11);
+  return db.tx(() => {
+    if (existing) {
+      db.prepare("UPDATE users SET password_hash = ?, status = 'active', vinc_id = COALESCE(?, vinc_id) WHERE id = ?").run(hash, id, existing.id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(existing.id);
+      U.audit(db, null, 'admin.password_reset_cli', 'user', existing.id, id ? `${email} · login ID ${id}` : email);
+      return existing.id;
+    }
+    const r = db.prepare("INSERT INTO users (role, name, email, password_hash, status, vinc_id) VALUES ('admin',?,?,?,'active',?)")
+      .run(String(name).trim() || 'VINC Admin', email, hash, id || U.vincId('VG-ADM'));
+    U.audit(db, null, 'admin.created_cli', 'user', r.lastInsertRowid, id ? `${email} · login ID ${id}` : email);
+    return r.lastInsertRowid;
+  });
 }
 
 function arg(name) {
@@ -70,11 +94,24 @@ function askHidden(question) {
 }
 
 async function main() {
-  const email = arg('email');
+  let email = arg('email');
   const name = arg('name') || 'VINC Admin';
+  const loginId = arg('id');
+  if (!email && loginId) {
+    const a = adminForId(loginId);
+    if (!a) {
+      console.error('There is more than one admin (or none). Add --email to say which account gets this login ID.');
+      process.exit(1);
+    }
+    email = a.email;
+  }
   if (!email) {
-    console.log('Usage: npm run create-admin -- --email you@example.com [--name "Your Name"]');
+    console.log('Usage: npm run create-admin -- --email you@example.com [--name "Your Name"] [--id admin]');
     process.exit(1);
+  }
+  if (loginId) {
+    try { checkLoginId(loginId, (db.prepare('SELECT id FROM users WHERE email = ?').get(String(email).toLowerCase()) || {}).id); } catch (e) { console.error(e.message); process.exit(1); }
+    console.log(`Setting the password for ${String(email).toLowerCase()}, who will also log in as "${String(loginId).trim().toLowerCase()}".`);
   }
   let password = process.env.ADMIN_PASSWORD;
   if (!password) {
@@ -90,8 +127,9 @@ async function main() {
   }
   try {
     const existed = !!db.prepare('SELECT 1 FROM users WHERE email = ?').get(String(email).toLowerCase());
-    createAdmin(email, password, name);
-    console.log(existed ? `Password reset for ${email}.` : `Admin ${email} created. Log in at /login.`);
+    createAdmin(email, password, name, { loginId });
+    const how = loginId ? ` Log in at /login with "${String(loginId).trim().toLowerCase()}" or the email.` : ' Log in at /login.';
+    console.log((existed ? `Password reset for ${String(email).toLowerCase()}.` : `Admin ${String(email).toLowerCase()} created.`) + how);
   } catch (e) {
     console.error(e.message);
     process.exit(1);

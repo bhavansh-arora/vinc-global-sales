@@ -18,10 +18,12 @@ const limiter = (max) => rateLimit({
 function landingData() {
   const visitTypes = db.prepare('SELECT * FROM visit_types WHERE active = 1 ORDER BY sort').all();
   const products = db.prepare('SELECT * FROM products WHERE active = 1 ORDER BY sort').all();
-  const districts = db.prepare('SELECT id, name, state, exec_id FROM districts WHERE active = 1 ORDER BY state, name').all();
+  const districts = P.territories({ activeOnly: true });
+  const cap = P.capacity();
   return {
-    visitTypes, products, districts,
-    openDistricts: districts.filter((d) => !d.exec_id).length,
+    visitTypes, products, districts, cap,
+    openSeats: cap.open,
+    openCities: districts.filter((d) => d.open > 0).length,
     levels: P.levels(),
     partners: db.prepare("SELECT COUNT(*) c FROM users WHERE role='exec' AND status IN ('active','exit_requested')").get().c,
   };
@@ -40,7 +42,7 @@ function applyData(districts) {
     const taken = new Set(territories.flatMap((d) => [U.nameKey(d.name), key(d.name)]));
     return {
       name,
-      territories: territories.map((d) => ({ id: d.id, name: d.name, taken: !!d.exec_id })),
+      territories: territories.map((d) => ({ id: d.id, name: d.name, tier: d.tier, open: d.open, seats: d.seats, taken: d.open === 0 })),
       others: IN.districtsOf(name).filter((n) => !taken.has(U.nameKey(n))),
     };
   });
@@ -48,7 +50,7 @@ function applyData(districts) {
   districts.filter((d) => !IN.isState(d.state)).forEach((d) => {
     let st = states.find((x) => x.name === d.state);
     if (!st) { st = { name: d.state, territories: [], others: [] }; states.push(st); }
-    st.territories.push({ id: d.id, name: d.name, taken: !!d.exec_id });
+    st.territories.push({ id: d.id, name: d.name, tier: d.tier, open: d.open, seats: d.seats, taken: d.open === 0 });
   });
   return states;
 }
@@ -86,7 +88,7 @@ router.post('/apply', limiter(20), async (req, res) => {
   else if (f.district.startsWith('t:')) {
     district = districts.find((d) => d.id === U.int(f.district.slice(2), 0) && d.state === st.name) || null;
     if (!district) errors.district = 'Please choose your district.';
-    else if (district.exec_id) errors.district = `${district.name} already has a partner. Please choose another district.`;
+    else if (district.open === 0) errors.district = `All partner seats in ${district.name} are taken. Please choose another district.`;
   } else if (f.district.startsWith('n:')) {
     districtName = st.others.find((n) => n === f.district.slice(2)) || null;
     if (!districtName) errors.district = 'Please choose your district.';

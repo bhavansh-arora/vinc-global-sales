@@ -47,6 +47,15 @@ CREATE TABLE IF NOT EXISTS districts (
   UNIQUE (name, state)
 );
 
+-- Seats: a territory (city) holds as many partners as its tier allows (Settings → tierN_seats).
+CREATE TABLE IF NOT EXISTS seats (
+  district_id INTEGER NOT NULL REFERENCES districts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  assigned_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  PRIMARY KEY (district_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS seats_user ON seats(user_id);
+
 CREATE TABLE IF NOT EXISTS schools (
   id INTEGER PRIMARY KEY,
   district_id INTEGER NOT NULL REFERENCES districts(id),
@@ -339,6 +348,39 @@ function addColumn(table, column, type) {
 // The state and district an applicant chose on the sign-up form, when it isn't a VINC territory.
 addColumn('users', 'pref_state', 'TEXT');
 addColumn('users', 'pref_district', 'TEXT');
+// City tiers (1 = metro … 4) and school owners, for cities shared by several partners.
+const districtsHadTier = db.prepare('PRAGMA table_info(districts)').all().some((c) => c.name === 'tier');
+addColumn('districts', 'tier', 'INTEGER NOT NULL DEFAULT 4');
+const schoolsHadOwner = db.prepare('PRAGMA table_info(schools)').all().some((c) => c.name === 'owner_id');
+addColumn('schools', 'owner_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+db.exec('CREATE INDEX IF NOT EXISTS schools_owner ON schools(owner_id)');
+// Earlier versions gave each district one partner (districts.exec_id). Move those into seats,
+// and give each school to the partner who held its district.
+db.transaction(() => {
+  if (!schoolsHadOwner) db.exec('UPDATE schools SET owner_id = (SELECT exec_id FROM districts d WHERE d.id = schools.district_id)');
+  db.exec(`INSERT OR IGNORE INTO seats (district_id, user_id, assigned_at)
+    SELECT id, exec_id, COALESCE(assigned_at, strftime('%Y-%m-%dT%H:%M:%SZ','now')) FROM districts WHERE exec_id IS NOT NULL`);
+  db.exec('UPDATE districts SET exec_id = NULL, assigned_at = NULL WHERE exec_id IS NOT NULL');
+})();
+
+// The first time tiers appear, give the territories earlier versions seeded a starting tier, add the
+// Tier 1 metros, and fold the unused Bengaluru zones into one Tier 1 city. The admin can change any of it.
+if (!districtsHadTier && db.prepare('SELECT 1 FROM districts LIMIT 1').get()) db.transaction(() => {
+  const setTier = db.prepare("UPDATE districts SET tier = ? WHERE name = ? AND state = 'Karnataka'");
+  for (const n of ['Mysuru', 'Dakshina Kannada (Mangaluru)', 'Dharwad (Hubballi-Dharwad)', 'Belagavi', 'Kalaburagi', 'Davanagere', 'Ballari', 'Shivamogga', 'Tumakuru']) setTier.run(2, n);
+  for (const n of ['Udupi', 'Hassan', 'Mandya', 'Bengaluru Rural']) setTier.run(3, n);
+  const zones = ['Bengaluru North', 'Bengaluru South', 'Bengaluru East', 'Bengaluru West', 'Bengaluru Central'];
+  const inUse = db.prepare(`SELECT 1 FROM districts d WHERE d.state = 'Karnataka' AND d.name IN (${zones.map(() => '?').join(',')}) AND (
+    EXISTS (SELECT 1 FROM seats s WHERE s.district_id = d.id) OR EXISTS (SELECT 1 FROM schools s WHERE s.district_id = d.id)
+    OR EXISTS (SELECT 1 FROM users u WHERE u.preferred_district_id = d.id))`).get(...zones);
+  const hasCity = db.prepare("SELECT 1 FROM districts WHERE name = 'Bengaluru' AND state = 'Karnataka'").get();
+  if (!inUse && !hasCity && db.prepare("SELECT 1 FROM districts WHERE name = 'Bengaluru Central' AND state = 'Karnataka'").get()) {
+    db.exec("UPDATE districts SET name = 'Bengaluru', tier = 1 WHERE name = 'Bengaluru Central' AND state = 'Karnataka'");
+    db.exec("UPDATE districts SET active = 0 WHERE state = 'Karnataka' AND name IN ('Bengaluru North', 'Bengaluru South', 'Bengaluru East', 'Bengaluru West')");
+  } else if (hasCity) db.exec("UPDATE districts SET tier = 1 WHERE name = 'Bengaluru' AND state = 'Karnataka'");
+  const addMetro = db.prepare('INSERT OR IGNORE INTO districts (name, state, tier) VALUES (?, ?, 1)');
+  for (const [n, st] of [['Ahmedabad', 'Gujarat'], ['Chennai', 'Tamil Nadu'], ['Delhi', 'Delhi'], ['Hyderabad', 'Telangana'], ['Kolkata', 'West Bengal'], ['Mumbai', 'Maharashtra'], ['Pune', 'Maharashtra']]) addMetro.run(n, st);
+})();
 
 /** Run fn inside one transaction. */
 db.tx = (fn) => db.transaction(fn)();

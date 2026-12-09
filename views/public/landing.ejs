@@ -30,8 +30,8 @@
       <div class="hero-copy">
         <p class="label">VINC Global · Sales Partner Programme</p>
         <h1 id="hero-title"><span class="w">Bring</span> <span class="w" style="--wi:1">skill</span> <span class="w" style="--wi:2">labs</span> <span class="w" style="--wi:3">to</span> <span class="w" style="--wi:4">schools.</span> <em class="w" style="--wi:5">Earn<svg class="scribble" viewBox="0 0 200 24" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 16 C 42 5, 78 21, 118 10 S 176 6, 197 14"/></svg></em> <span class="w" style="--wi:6">as</span> <span class="w" style="--wi:7">you</span> <span class="w" style="--wi:8">go.</span></h1>
-        <p class="lead">Own a district. Meet principals, show them the Kaushal Bodh LMS and VINC's hands-on programmes, and earn points for every visit, demo and school you sign. Cash your points out to your bank every month.</p>
-        <p class="live-chip"><span class="dot" aria-hidden="true"></span><span><b><%= openDistricts %> district<%= openDistricts === 1 ? '' : 's' %> open</b> · first come, first served</span></p>
+        <p class="lead">Take a seat in your city. Meet principals, show them the Kaushal Bodh LMS and VINC's hands-on programmes, and earn points for every visit, demo and school you sign. Cash your points out to your bank every month.</p>
+        <p class="live-chip"><span class="dot" aria-hidden="true"></span><span><b><%= U.num(openSeats) %> partner seat<%= openSeats === 1 ? '' : 's' %> open</b> · first come, first served</span></p>
         <div class="hero-ctas">
           <a class="btn btn-primary" href="/apply">Apply in 2 minutes <%- icon('arrow', 'arrow') %></a>
           <a class="btn btn-ghost" href="#earn">See what you can earn</a>
@@ -204,13 +204,32 @@
       <div class="grid grid-3 perks">
         <% [
           ['clock', 'Your hours', 'Work around college or another job. Schools are open on weekdays; plan your week your way.'],
-          ['map', 'Your territory', 'Exclusive district: every school you open stays yours while you are a partner.'],
+          ['map', 'Your schools', 'A small, fixed team per city, and every school you open stays yours while you are a partner.'],
           ['shield', 'Certified training', 'Learn consultative selling and skill education. Earn a VINC certificate.'],
           ['trophy', 'Leaderboard', 'See where you rank each month and climb from Rookie to Legend.'],
-          ['gift', 'Refer friends', 'Bring in friends for other districts and earn when they close their first deal.'],
+          ['gift', 'Refer friends', 'Bring in friends for other seats and earn when they close their first deal.'],
           ['wallet', 'Transparent wallet', 'Every point is itemised. Payslips with TDS for every payout.'],
         ].forEach(function (p, i) { %>
         <div class="perk reveal" data-tilt style="--rd:<%= i * 60 %>ms"><span class="perk-ic"><%- icon(p[0]) %></span><div><b><%= p[1] %></b><p><%= p[2] %></p></div></div>
+        <% }) %>
+      </div>
+    </div>
+  </section>
+
+  <section id="seats" aria-labelledby="seats-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="label">A small team per city</p><h2 id="seats-title"><%= U.num(cap.maxSeats) %> seats across <%= U.num(cap.maxCities) %> cities</h2></div>
+        <p>Bigger cities have room for a few partners, smaller ones for just one. Once a city's seats are taken, it closes.</p>
+      </div>
+      <div class="grid grid-4 tiers">
+        <% cap.tiers.forEach(function (t, i) { %>
+        <div class="tier-card reveal" data-tilt style="--rd:<%= i * 60 %>ms">
+          <p class="label"><%= t.label %></p>
+          <p class="tier-big"><%= t.per %><span> partner<%= t.per === 1 ? '' : 's' %> per city</span></p>
+          <p class="muted"><%= U.num(t.maxCities) %> cities · <%= U.num(t.maxSeats) %> seats</p>
+          <p class="tier-open"><span class="dot" aria-hidden="true"></span><%= t.seats ? `${U.num(t.seats - t.filled)} open now` : 'Opening soon' %></p>
+        </div>
         <% }) %>
       </div>
     </div>
@@ -223,7 +242,7 @@
         <% [
           ['Who can apply?', 'Anyone 18 or older who is comfortable talking to school principals: college students, recent graduates and working people who want to earn on the side. Speaking the local language helps a lot.'],
           ['Is this a job?', 'No. You join as an independent sales partner under a written agreement. You choose your hours and you are paid for results through points, not a salary.'],
-          ['What does "exclusive district" mean?', 'While you are a partner, nobody else can register schools or log visits in your district. In return you work only there. Your schools stay with you.'],
+          ['How many partners work in one city?', `It depends on the city's size. Tier 1 cities have up to ${settings.tier1_seats} partners, Tier 2 up to ${settings.tier2_seats}, Tier 3 up to ${settings.tier3_seats} and Tier 4 just ${settings.tier4_seats}. Each school belongs to the partner who opens it: nobody else can log visits or deals there while you are a partner.`],
           ['How do points become money?', `Each point is worth ${U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0)}. Once a month you request an encashment from your wallet (minimum ${U.inr(settings.min_encash)}), and VINC pays it to your bank by the ${settings.payout_day}th of the next month. TDS is deducted as the law requires and shown on your payslip.`],
           ['What do I need for payouts?', 'Your PAN, a bank account in your name (with a cancelled cheque or passbook page) and an ID proof. You upload them in your profile, once.'],
           ['Do I need sales experience?', 'No. The training in the portal covers VINC, why schools need it now and a step-by-step visit playbook. You start working once you pass it.'],
@@ -239,9 +258,9 @@
     <span class="cta-orb a" aria-hidden="true"></span><span class="cta-orb b" aria-hidden="true"></span>
     <div class="coins-3d" aria-hidden="true"><canvas data-coins-3d></canvas></div>
     <div class="wrap">
-      <p class="label">Your district is waiting</p>
-      <h2 id="cta-title">Claim your district before someone else does</h2>
-      <p class="lead" style="margin-inline:auto"><%= openDistricts %> of <%= districts.length %> districts are open right now.</p>
+      <p class="label">Your city is waiting</p>
+      <h2 id="cta-title">Claim your seat before someone else does</h2>
+      <p class="lead" style="margin-inline:auto"><%= U.num(openSeats) %> seat<%= openSeats === 1 ? '' : 's' %> open in <%= U.num(openCities) %> cit<%= openCities === 1 ? 'y' : 'ies' %> right now.</p>
       <div class="btn-row" style="justify-content:center;margin-top:22px">
         <a class="btn btn-amber" href="/apply">Apply now <%- icon('arrow', 'arrow') %></a>
         <a class="btn btn-ghost on-dark" href="/login">I already have an account</a>

@@ -151,7 +151,7 @@ router.get('/partners', (req, res) => {
   const statuses = tab === 'closed' ? ['rejected', 'suspended'] : [tab];
   const per = U.period();
   const rows = db.prepare(`SELECT u.*, pd.name AS preferred_district,
-      (SELECT group_concat(name, ', ') FROM districts d WHERE d.exec_id = u.id) AS districts,
+      (SELECT group_concat(d.name, ', ') FROM seats st JOIN districts d ON d.id = st.district_id WHERE st.user_id = u.id) AS districts,
       (SELECT COUNT(*) FROM visits v WHERE v.user_id = u.id AND substr(v.visit_date,1,7) = ? AND v.status='ok') AS visits_month,
       (SELECT MAX(visit_date) FROM visits v WHERE v.user_id = u.id AND v.status='ok') AS last_visit,
       (SELECT COALESCE(SUM(points),0) FROM ledger l WHERE l.user_id = u.id AND l.period = ? AND l.status='approved' AND l.kind != 'encash') AS points_month,
@@ -177,7 +177,7 @@ router.get('/partners/:id', (req, res) => {
     preferred: u.preferred_district_id ? db.prepare('SELECT * FROM districts WHERE id = ?').get(u.preferred_district_id) : null,
     referrer: u.referred_by ? db.prepare('SELECT id, name, vinc_id FROM users WHERE id = ?').get(u.referred_by) : null,
     districts: P.districtsOf(u.id),
-    freeDistricts: db.prepare('SELECT * FROM districts WHERE active = 1 AND exec_id IS NULL ORDER BY state, name').all(),
+    freeDistricts: (() => { const mine = new Set(P.districtsOf(u.id).map((d) => d.id)); return P.territories({ activeOnly: true }).filter((d) => !mine.has(d.id)); })(),
     month: P.monthStats(u.id, per), targets: P.targetsFor(u.id, per), balance: P.balance(u.id), lifetime: P.lifetime(u.id),
     level: P.levelFor(P.lifetime(u.id)), streak: P.streak(u.id),
     visits: db.prepare(`SELECT v.*, s.name AS school, t.label AS type_label FROM visits v JOIN schools s ON s.id = v.school_id JOIN visit_types t ON t.key = v.visit_type
@@ -191,12 +191,18 @@ router.get('/partners/:id', (req, res) => {
   });
 });
 
+/** Give a partner seats in these territories. Returns how many were added and the names of any that were full. */
 function assignDistricts(userId, ids) {
-  const free = db.prepare('UPDATE districts SET exec_id = ?, assigned_at = ? WHERE id = ? AND (exec_id IS NULL OR exec_id = ?)');
   let n = 0;
-  for (const id of ids) n += free.run(userId, U.nowIso(), id, userId).changes;
-  return n;
+  const full = [];
+  for (const id of ids) {
+    const r = P.takeSeat(userId, id);
+    if (r === 'ok') n++;
+    else if (r === 'full') full.push(db.prepare('SELECT name FROM districts WHERE id = ?').get(id).name);
+  }
+  return { n, full };
 }
+const fullNote = (full) => (full.length ? ` ${full.join(', ')} ${full.length === 1 ? 'has' : 'have'} no open seats, so ${full.length === 1 ? 'it was' : 'they were'} skipped.` : '');
 const idsFrom = (v) => [].concat(v || []).map((x) => U.int(x, 0)).filter(Boolean);
 
 router.post('/partners/:id/approve', (req, res) => {
@@ -206,12 +212,14 @@ router.post('/partners/:id/approve', (req, res) => {
   if (!ids.length) { bad(req, 'Assign at least one district when approving.'); return res.redirect(`/admin/partners/${u.id}`); }
   let vid;
   do { vid = U.vincId('VG-SAL'); } while (db.prepare('SELECT 1 FROM users WHERE vinc_id = ?').get(vid));
-  const n = db.tx(() => {
+  const open = new Set(P.territories({ activeOnly: true }).filter((d) => d.open > 0).map((d) => d.id));
+  if (!ids.some((id) => open.has(id))) { bad(req, 'Every territory you picked is full. Choose one with an open seat, or raise the seats for its tier in Settings.'); return res.redirect(`/admin/partners/${u.id}`); }
+  const { n, full } = db.tx(() => {
     db.prepare("UPDATE users SET status = 'onboarding', vinc_id = ?, approved_at = ?, approved_by = ?, status_note = NULL WHERE id = ?").run(vid, U.nowIso(), req.user.id, u.id);
     return assignDistricts(u.id, ids);
   });
   log(req, 'partner.approved', 'user', u.id, vid);
-  ok(req, `${u.name} approved as ${vid} with ${n} district${n === 1 ? '' : 's'}. They'll see their onboarding checklist when they log in.`);
+  ok(req, `${u.name} approved as ${vid} with ${n} territor${n === 1 ? 'y' : 'ies'}.${fullNote(full)} They'll see their onboarding checklist when they log in.`);
   res.redirect(`/admin/partners/${u.id}`);
 });
 
@@ -230,7 +238,7 @@ router.post('/partners/:id/suspend', (req, res) => {
   db.prepare("UPDATE users SET status = 'suspended', status_note = ? WHERE id = ?").run(`${u.status}|${U.str(req.body.note, 400)}`, u.id);
   dropUserSessions(u.id);
   log(req, 'partner.suspended', 'user', u.id, req.body.note);
-  ok(req, `${u.name} is suspended and has been logged out. Their district stays reserved until you free it.`);
+  ok(req, `${u.name} is suspended and has been logged out. Their seat stays reserved until you free it.`);
   res.redirect(`/admin/partners/${u.id}`);
 });
 
@@ -252,13 +260,13 @@ router.post('/partners/:id/districts', (req, res) => {
   if (!u) return res.redirect('/admin/partners');
   const add = idsFrom(req.body.add);
   const remove = idsFrom(req.body.remove);
-  db.tx(() => {
-    if (add.length) assignDistricts(u.id, add);
-    for (const id of remove) db.prepare('UPDATE districts SET exec_id = NULL, assigned_at = NULL WHERE id = ? AND exec_id = ?').run(id, u.id);
+  const { full } = db.tx(() => {
+    for (const id of remove) P.leaveSeat(u.id, id);
+    return add.length ? assignDistricts(u.id, add) : { full: [] };
   });
   if (u.status === 'onboarding') P.maybeActivate(u.id);
   log(req, 'partner.districts', 'user', u.id, JSON.stringify({ add, remove }));
-  ok(req, 'Districts updated.');
+  (full.length ? bad : ok)(req, `Territories updated.${fullNote(full)}`);
   res.redirect(`/admin/partners/${u.id}#districts`);
 });
 
@@ -317,7 +325,7 @@ function settleExit(req, u, exitId, note) {
     if (bal > 0) payoutId = P.createPayout(u.id, bal, 'final', kyc && kyc.status === 'verified' ? null : 'KYC not verified: verify before paying.');
     db.prepare("UPDATE exits SET status = 'cleared', admin_note = ?, cleared_by = ?, cleared_at = ?, final_payout_id = ? WHERE id = ?").run(note || null, req.user.id, U.nowIso(), payoutId, exitId);
     db.prepare("UPDATE users SET status = 'exited', exited_at = ?, status_note = NULL WHERE id = ?").run(U.nowIso(), u.id);
-    db.prepare('UPDATE districts SET exec_id = NULL, assigned_at = NULL WHERE exec_id = ?').run(u.id);
+    P.leaveAllSeats(u.id);
     return { bal, payoutId };
   });
 }
@@ -343,8 +351,8 @@ router.post('/partners/:id/offboard', (req, res) => {
 
 router.get('/exits', (req, res) => {
   const rows = db.prepare(`SELECT e.*, u.name, u.vinc_id, u.status AS user_status,
-      (SELECT group_concat(name, ', ') FROM districts d WHERE d.exec_id = u.id) AS districts,
-      (SELECT COUNT(*) FROM schools s JOIN districts d ON d.id = s.district_id WHERE d.exec_id = u.id AND s.stage NOT IN ('won','lost')) AS open_schools
+      (SELECT group_concat(d.name, ', ') FROM seats st JOIN districts d ON d.id = st.district_id WHERE st.user_id = u.id) AS districts,
+      (SELECT COUNT(*) FROM schools s WHERE s.owner_id = u.id AND s.stage NOT IN ('won','lost')) AS open_schools
     FROM exits e JOIN users u ON u.id = e.user_id ORDER BY CASE e.status WHEN 'requested' THEN 0 ELSE 1 END, e.id DESC LIMIT 200`).all();
   res.render('admin/exits', { title: 'Exits', rows, balances: Object.fromEntries(rows.map((r) => [r.user_id, P.balance(r.user_id)])) });
 });
@@ -367,7 +375,7 @@ router.get('/schools', (req, res) => {
   const rows = db.prepare(`SELECT s.*, d.name AS district, u.name AS partner, u.id AS partner_id,
       (SELECT COUNT(*) FROM visits v WHERE v.school_id = s.id AND v.status='ok') AS visits,
       (SELECT MAX(visit_date) FROM visits v WHERE v.school_id = s.id AND v.status='ok') AS last_visit
-    FROM schools s JOIN districts d ON d.id = s.district_id LEFT JOIN users u ON u.id = d.exec_id
+    FROM schools s JOIN districts d ON d.id = s.district_id LEFT JOIN users u ON u.id = s.owner_id
     WHERE (@q = '' OR s.name LIKE '%' || @q || '%' OR s.locality LIKE '%' || @q || '%') AND (@stage = '' OR s.stage = @stage) AND (@district = 0 OR s.district_id = @district)
     ORDER BY s.updated_at DESC LIMIT 1000`).all(f);
   if (req.query.format === 'csv') {
@@ -378,7 +386,7 @@ router.get('/schools', (req, res) => {
 });
 
 router.get('/schools/:id', (req, res) => {
-  const s = db.prepare('SELECT s.*, d.name AS district, u.name AS partner, u.id AS partner_id FROM schools s JOIN districts d ON d.id = s.district_id LEFT JOIN users u ON u.id = d.exec_id WHERE s.id = ?').get(U.int(req.params.id));
+  const s = db.prepare('SELECT s.*, d.name AS district, u.name AS partner, u.id AS partner_id FROM schools s JOIN districts d ON d.id = s.district_id LEFT JOIN users u ON u.id = s.owner_id WHERE s.id = ?').get(U.int(req.params.id));
   if (!s) return res.redirect('/admin/schools');
   const visits = db.prepare('SELECT v.*, t.label AS type_label, u.name AS partner FROM visits v JOIN visit_types t ON t.key = v.visit_type JOIN users u ON u.id = v.user_id WHERE v.school_id = ? ORDER BY v.visit_date DESC, v.id DESC').all(s.id);
   const deals = db.prepare('SELECT d.*, p.name AS product, u.name AS partner FROM deals d JOIN products p ON p.id = d.product_id JOIN users u ON u.id = d.user_id WHERE d.school_id = ? ORDER BY d.id DESC').all(s.id);
@@ -650,39 +658,86 @@ router.post('/agreements/:id/activate', (req, res) => {
 /* ---------------- Districts ---------------- */
 
 router.get('/districts', (req, res) => {
-  const rows = db.prepare(`SELECT d.*, u.name AS partner, u.status AS partner_status,
+  const extra = Object.fromEntries(db.prepare(`SELECT d.id,
       (SELECT COUNT(*) FROM schools s WHERE s.district_id = d.id) AS schools,
       (SELECT COUNT(*) FROM schools s WHERE s.district_id = d.id AND s.stage = 'won') AS won,
       (SELECT COUNT(*) FROM users a WHERE a.preferred_district_id = d.id AND a.status = 'applied') AS applicants
-    FROM districts d LEFT JOIN users u ON u.id = d.exec_id ORDER BY d.state, d.name`).all();
-  res.render('admin/districts', { title: 'Districts', rows, states: require('../india').STATE_NAMES });
+    FROM districts d`).all().map((r) => [r.id, r]));
+  const tierF = P.TIERS.includes(U.int(req.query.tier, 0)) ? U.int(req.query.tier, 0) : 0;
+  const rows = P.territories().map((d) => ({ ...d, ...extra[d.id] })).filter((d) => !tierF || d.tier === tierF);
+  res.render('admin/districts', { title: 'Territories', rows, cap: P.capacity(), tierF, tiers: P.TIERS, tierLabels: P.TIER_LABELS, states: require('../india').STATE_NAMES });
 });
 
+/** Active cities already in a tier, not counting one territory (when editing it). */
+const citiesInTier = (tier, exceptId = 0) => db.prepare('SELECT COUNT(*) c FROM districts WHERE active = 1 AND tier = ? AND id != ?').get(tier, exceptId).c;
+const tierFullMsg = (tier) => `${P.TIER_LABELS[tier]} already has its ${U.num(P.citiesAllowed(tier))} cities. Deactivate one, or raise the limit in Settings.`;
+
+function addTerritory(name, state, tier, notes) {
+  if (citiesInTier(tier) >= P.citiesAllowed(tier)) return tierFullMsg(tier);
+  try { db.prepare('INSERT INTO districts (name, state, tier, notes) VALUES (?,?,?,?)').run(name, state, tier, notes || null); } catch { return `${name} already exists.`; }
+  return null;
+}
+
 router.post('/districts', (req, res) => {
-  const name = U.str(req.body.name, 80);
-  const state = U.str(req.body.state, 60);
-  if (!name || !state) { bad(req, 'Enter the district / city zone and the state.'); return res.redirect('/admin/districts'); }
   const back = U.str(req.body.back, 100);
   const to = /^\/admin\/partners\/\d+$/.test(back) ? back : '/admin/districts';
-  try { db.prepare('INSERT INTO districts (name, state, notes) VALUES (?,?,?)').run(name, state, U.str(req.body.notes, 300) || null); } catch { bad(req, 'That district already exists.'); return res.redirect(to); }
-  log(req, 'district.added', 'district', null, `${name}, ${state}`);
-  ok(req, `${name} added as a territory.`);
+  const bulk = U.str(req.body.bulk, 50000);
+  if (bulk) {
+    // One territory per line: "City, State, Tier". Tier is optional and defaults to the form's tier.
+    const fallback = P.tierOf(req.body.tier);
+    const added = [];
+    const problems = [];
+    db.tx(() => {
+      for (const [i, line] of bulk.split(/\r?\n/).entries()) {
+        if (!line.trim()) continue;
+        const parts = line.split(/[,\t]/).map((x) => x.trim()).filter(Boolean);
+        const tierRaw = parts.length >= 3 ? parts[parts.length - 1].replace(/^tier\s*/i, '') : '';
+        const tier = tierRaw ? Number(tierRaw) : fallback;
+        const [name, state] = parts;
+        if (!name || !state || !P.TIERS.includes(tier)) { problems.push(`line ${i + 1}: write it as City, State, Tier`); continue; }
+        const err = addTerritory(name.slice(0, 80), state.slice(0, 60), tier);
+        if (err) problems.push(`${name}: ${err}`); else added.push(name);
+      }
+    });
+    log(req, 'district.bulk_added', 'district', null, `${added.length} added`);
+    if (added.length) ok(req, `${added.length} territor${added.length === 1 ? 'y' : 'ies'} added.`);
+    if (problems.length) bad(req, `Not added: ${problems.slice(0, 8).join('; ')}${problems.length > 8 ? `; and ${problems.length - 8} more` : ''}.`);
+    return res.redirect(to);
+  }
+  const name = U.str(req.body.name, 80);
+  const state = U.str(req.body.state, 60);
+  const tier = P.tierOf(req.body.tier);
+  if (!name || !state) { bad(req, 'Enter the city and the state.'); return res.redirect(to); }
+  const err = addTerritory(name, state, tier, U.str(req.body.notes, 300));
+  if (err) { bad(req, err); return res.redirect(to); }
+  log(req, 'district.added', 'district', null, `${name}, ${state}, tier ${tier}`);
+  ok(req, `${name} added as a ${P.TIER_LABELS[tier]} city with ${P.seatsPerCity(tier)} partner seat${P.seatsPerCity(tier) === 1 ? '' : 's'}.`);
   res.redirect(to);
 });
 
 router.post('/districts/:id', (req, res) => {
   const d = db.prepare('SELECT * FROM districts WHERE id = ?').get(U.int(req.params.id));
   if (!d) return res.redirect('/admin/districts');
+  const back = `/admin/districts${P.TIERS.includes(U.int(req.body.tierF, 0)) ? `?tier=${U.int(req.body.tierF, 0)}` : ''}`;
   if (req.body.action === 'free') {
-    db.prepare('UPDATE districts SET exec_id = NULL, assigned_at = NULL WHERE id = ?').run(d.id);
+    const holders = db.prepare('SELECT user_id FROM seats WHERE district_id = ?').all(d.id);
+    db.tx(() => { for (const h of holders) P.leaveSeat(h.user_id, d.id); });
     log(req, 'district.freed', 'district', d.id);
-    ok(req, `${d.name} is free for a new partner. Its schools stay with the district.`);
-  } else {
-    const name = U.str(req.body.name, 80) || d.name;
-    db.prepare('UPDATE districts SET name = ?, state = ?, notes = ?, active = ? WHERE id = ?').run(name, U.str(req.body.state, 60) || d.state, U.str(req.body.notes, 300) || null, req.body.active === 'on' ? 1 : 0, d.id);
-    ok(req, `${name} saved.`);
+    ok(req, `All seats in ${d.name} are open again. Its schools stay in the city, unassigned, for the next partners.`);
+    return res.redirect(back);
   }
-  res.redirect('/admin/districts');
+  const name = U.str(req.body.name, 80) || d.name;
+  const tier = P.tierOf(req.body.tier || d.tier);
+  const active = req.body.active === 'on' ? 1 : 0;
+  if (active && (tier !== d.tier || !d.active) && citiesInTier(tier, d.id) >= P.citiesAllowed(tier)) { bad(req, tierFullMsg(tier)); return res.redirect(back); }
+  const filled = db.prepare('SELECT COUNT(*) c FROM seats WHERE district_id = ?').get(d.id).c;
+  if (filled > P.seatsPerCity(tier)) { bad(req, `${d.name} has ${filled} partners, but a ${P.TIER_LABELS[tier]} city has ${P.seatsPerCity(tier)} seat${P.seatsPerCity(tier) === 1 ? '' : 's'}. Move partners out first.`); return res.redirect(back); }
+  try {
+    db.prepare('UPDATE districts SET name = ?, state = ?, tier = ?, notes = ?, active = ? WHERE id = ?').run(name, U.str(req.body.state, 60) || d.state, tier, U.str(req.body.notes, 300) || null, active, d.id);
+  } catch { bad(req, `Another territory is already called ${name}.`); return res.redirect(back); }
+  log(req, 'district.edited', 'district', d.id, `tier ${tier}`);
+  ok(req, `${name} saved.`);
+  res.redirect(back);
 });
 
 /* ---------------- Products, points & levels ---------------- */

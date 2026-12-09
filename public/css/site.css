@@ -142,3 +142,13 @@ section { padding: clamp(64px, 9vw, 112px) 0; position: relative; }
 /* Coins behind the closing call to action */
 .coins-3d { position: absolute; inset: 0; z-index: -1; pointer-events: none; animation: vg-fade 1.6s var(--ease-out) backwards; }
 @media (prefers-reduced-motion: reduce) { [data-tilt], .hero-art.has-3d .wallet-card { transform: none !important; } }
+
+/* Seats by city tier */
+.tiers { gap: 18px; }
+.tier-card { padding: 22px 22px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--card, #fff); box-shadow: 0 1px 0 rgba(0,0,0,.02); }
+.tier-card .label { margin: 0 0 10px; }
+.tier-big { margin: 0 0 6px; font-size: clamp(34px, 4vw, 44px); font-weight: 700; line-height: 1; letter-spacing: -.02em; color: var(--ink); }
+.tier-big span { display: block; margin-top: 6px; font-size: var(--t-small, 14px); font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
+.tier-card .muted { margin: 0 0 12px; font-size: var(--t-small, 14px); }
+.tier-open { display: flex; align-items: center; gap: 8px; margin: 0; padding-top: 12px; border-top: 1px dashed var(--line); font-size: var(--t-small, 14px); font-weight: 600; color: var(--teal); }
+.tier-open .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }

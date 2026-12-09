@@ -489,3 +489,9 @@ tr.group-row td { font: 500 var(--t-label) var(--mono); text-transform: uppercas
 .feed-head > div:first-child { min-width: 0; flex: 1; }
 .feed-meta .chip { white-space: normal; text-align: left; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+
+/* Territories: tiers and seats */
+.check.is-off { opacity: .55; }
+.input.input-xs { width: auto; padding: 4px 8px; font-size: 13px; min-height: 0; }
+.tier-table tr.row-on td { background: var(--card-2); }
+.tier-table tr.total-row td { border-top: 2px solid var(--line); }

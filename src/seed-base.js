@@ -4,13 +4,14 @@
 // Product points below are starting values: set your real numbers in Admin → Products & points.
 const db = require('./db');
 
+// Starter territories for a new install: [city, state, tier]. The admin adds the rest under Territories.
 const DISTRICTS = [
-  ['Bengaluru North', 'Karnataka'], ['Bengaluru South', 'Karnataka'], ['Bengaluru East', 'Karnataka'],
-  ['Bengaluru West', 'Karnataka'], ['Bengaluru Central', 'Karnataka'], ['Bengaluru Rural', 'Karnataka'],
-  ['Mysuru', 'Karnataka'], ['Mandya', 'Karnataka'], ['Tumakuru', 'Karnataka'], ['Hassan', 'Karnataka'],
-  ['Dakshina Kannada (Mangaluru)', 'Karnataka'], ['Udupi', 'Karnataka'], ['Shivamogga', 'Karnataka'],
-  ['Davanagere', 'Karnataka'], ['Dharwad (Hubballi-Dharwad)', 'Karnataka'], ['Belagavi', 'Karnataka'],
-  ['Kalaburagi', 'Karnataka'], ['Ballari', 'Karnataka'],
+  ['Ahmedabad', 'Gujarat', 1], ['Bengaluru', 'Karnataka', 1], ['Chennai', 'Tamil Nadu', 1], ['Delhi', 'Delhi', 1],
+  ['Hyderabad', 'Telangana', 1], ['Kolkata', 'West Bengal', 1], ['Mumbai', 'Maharashtra', 1], ['Pune', 'Maharashtra', 1],
+  ['Mysuru', 'Karnataka', 2], ['Dakshina Kannada (Mangaluru)', 'Karnataka', 2], ['Dharwad (Hubballi-Dharwad)', 'Karnataka', 2],
+  ['Belagavi', 'Karnataka', 2], ['Kalaburagi', 'Karnataka', 2], ['Davanagere', 'Karnataka', 2], ['Ballari', 'Karnataka', 2],
+  ['Shivamogga', 'Karnataka', 2], ['Tumakuru', 'Karnataka', 2],
+  ['Udupi', 'Karnataka', 3], ['Hassan', 'Karnataka', 3], ['Mandya', 'Karnataka', 3], ['Bengaluru Rural', 'Karnataka', 3],
 ];
 
 const VISIT_TYPES = [
@@ -168,8 +169,8 @@ Tell us through **Profile → Exit**: hand over your open schools, sign the exit
 function seedBase() {
   db.tx(() => {
     if (!db.prepare('SELECT 1 FROM districts LIMIT 1').get()) {
-      const ins = db.prepare('INSERT INTO districts (name, state) VALUES (?, ?)');
-      for (const [n, s] of DISTRICTS) ins.run(n, s);
+      const ins = db.prepare('INSERT INTO districts (name, state, tier) VALUES (?, ?, ?)');
+      for (const [n, s, t] of DISTRICTS) ins.run(n, s, t);
     }
     if (!db.prepare('SELECT 1 FROM visit_types LIMIT 1').get()) {
       const ins = db.prepare('INSERT INTO visit_types (key, label, points, sort) VALUES (?,?,?,?)');

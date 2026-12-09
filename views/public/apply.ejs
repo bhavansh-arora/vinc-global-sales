@@ -1,7 +1,7 @@
 <%- include('../partials/head', { title, publicPage: true }) %>
 <body>
 <div class="auth">
-  <%- include('auth-art', { artLabel: 'Apply to join', artTitle: 'Your district. Your schools. Your earnings.', artPoints: ['Exclusive district, nobody else works it', 'Training and a VINC certificate', `Points worth ${U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0)} each, paid monthly`, 'Levels, streak bonuses and referral rewards'] }) %>
+  <%- include('auth-art', { artLabel: 'Apply to join', artTitle: 'Your city. Your schools. Your earnings.', artPoints: ['A seat in your city, and the schools you open stay yours', 'Training and a VINC certificate', `Points worth ${U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0)} each, paid monthly`, 'Levels, streak bonuses and referral rewards'] }) %>
   <div class="auth-form">
     <div class="top-tools"><span class="auth-brand-sm"><%- include('../partials/brand') %></span><div class="tools"><a class="btn btn-soft btn-sm" href="/login">Log in</a><%- include('../partials/theme-btn') %></div></div>
     <div class="auth-card wide">
@@ -22,8 +22,8 @@
           <label class="field"><span>State</span>
             <select class="input" name="state" data-state-select required>
               <option value="">Choose your state</option>
-              <% states.forEach(function (st) { const open = st.territories.filter((t) => !t.taken).length; %>
-                <option value="<%= st.name %>"<%= form.state === st.name ? ' selected' : '' %>><%= st.name %><%= open ? ` · ${open} open` : '' %></option>
+              <% states.forEach(function (st) { const open = st.territories.reduce((n, t) => n + t.open, 0); %>
+                <option value="<%= st.name %>"<%= form.state === st.name ? ' selected' : '' %>><%= st.name %><%= open ? ` · ${open} seat${open === 1 ? '' : 's'} open` : '' %></option>
               <% }) %>
             </select><%- fe('state') %>
           </label>
@@ -32,7 +32,7 @@
               <option value=""><%= curState ? 'Choose your district' : 'Choose your state first' %></option>
               <% if (curState) { %>
                 <% if (curState.territories.length) { %><optgroup label="VINC territories"><% curState.territories.forEach(function (t) { %>
-                  <option value="t:<%= t.id %>"<%= form.district === `t:${t.id}` ? ' selected' : '' %><%= t.taken ? ' disabled' : '' %>><%= t.name %> · <%= t.taken ? 'taken' : 'open' %></option>
+                  <option value="t:<%= t.id %>"<%= form.district === `t:${t.id}` ? ' selected' : '' %><%= t.taken ? ' disabled' : '' %>><%= t.name %> · <%= t.taken ? 'all seats taken' : `${t.open} of ${t.seats} seat${t.seats === 1 ? '' : 's'} open` %></option>
                 <% }) %></optgroup><% } %>
                 <% if (curState.others.length) { %><optgroup label="<%= curState.territories.length ? 'Other districts' : 'Districts' %>"><% curState.others.forEach(function (n) { %>
                   <option value="n:<%= n %>"<%= form.district === `n:${n}` ? ' selected' : '' %>><%= n %></option>
@@ -43,7 +43,7 @@
           </label>
         </div>
         <label class="field" data-district-other><span>Your district</span><input class="input" name="district_other" value="<%= form.district_other || '' %>" placeholder="Type the name of your district"><%- fe('district_other') %></label>
-        <p class="hint district-hint" data-district-hint><%- icon('map') %><span>Open VINC territories are listed first. A territory is exclusive: once a partner has it, nobody else can work there.</span></p>
+        <p class="hint district-hint" data-district-hint><%- icon('map') %><span>VINC cities are listed first with their open seats. Big cities take up to a few partners, small ones just one; each school belongs to the partner who opens it.</span></p>
         <label class="field"><span>City or town you live in</span><input class="input" name="city" value="<%= form.city || '' %>" autocomplete="address-level2" required><%- fe('city') %></label>
         <div class="form-row">
           <label class="field"><span>You are a…</span>
