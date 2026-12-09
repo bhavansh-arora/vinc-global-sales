@@ -412,6 +412,14 @@ $DOMAIN {
 }
 EOF
       fi
+      if grep -qF "$MARK" "$HCF" && ! docker exec "$CADDY_CT" grep -qF "$DOMAIN" "$CCF" 2>/dev/null; then
+        # The file was replaced on this server after the container started, so the container still
+        # reads the old copy. Only a restart of the container mounts the current one.
+        CHANGED=0; STALE=1
+        warn "$CADDY_CT still sees an older copy of $HCF (the file was replaced after it started)."
+        warn "Check what a restart would switch on:  docker exec $CADDY_CT cat $CCF | diff - $HCF"
+        warn "If only the $DOMAIN block differs, run:  docker restart $CADDY_CT"
+      fi
       if [ "$CHANGED" = 1 ]; then
         if ! OUT="$(docker exec "$CADDY_CT" caddy validate --config "$CCF" --adapter caddyfile 2>&1)"; then
           cat "$BK" > "$HCF"
@@ -424,10 +432,10 @@ EOF
           die "Caddy could not reload, so $HCF was put back as it was. Your other sites are unchanged."
         fi
         info "Added $DOMAIN to $HCF and reloaded Caddy. Your other sites keep running as before."
-      else
+      elif [ -z "${STALE:-}" ]; then
         info "Site already in $HCF."
       fi
-      CERT_DONE=1
+      [ -z "${STALE:-}" ] && CERT_DONE=1
       if ! dns_ok; then
         warn "$DOMAIN does not resolve yet. Add the DNS A record; Caddy gets the HTTPS certificate as soon as it does."
       fi
