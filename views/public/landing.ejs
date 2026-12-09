@@ -78,9 +78,9 @@
 
   <section id="how" aria-labelledby="how-title">
     <div class="wrap">
-      <div class="section-head">
-        <div><p class="label">How it works</p><h2 id="how-title">From application to your first payout</h2></div>
-        <p>Everything happens in this portal: your agreement, your training, your schools, your points and your payouts.</p>
+      <div class="section-head has-art">
+        <div class="sh-text"><p class="label">How it works</p><h2 id="how-title">From application to your first payout</h2><p class="sh-lead">Everything happens in this portal: your agreement, your training, your schools, your points and your payouts.</p></div>
+        <div class="sec-art reveal" aria-hidden="true"><%- include('../partials/section-art', { kind: 'journey' }) %></div>
       </div>
       <ol class="steps-grid">
         <% [
@@ -104,9 +104,9 @@
 
   <section id="sell" class="band-alt" aria-labelledby="sell-title">
     <div class="wrap">
-      <div class="section-head">
-        <div><p class="label">What you sell</p><h2 id="sell-title">Products schools need this year</h2></div>
-        <p>You won't be cold-selling something nobody asked for. CBSE has made skill education compulsory, and VINC makes it run.</p>
+      <div class="section-head has-art">
+        <div class="sh-text"><p class="label">What you sell</p><h2 id="sell-title">Products schools need this year</h2><p class="sh-lead">You won't be cold-selling something nobody asked for. CBSE has made skill education compulsory, and VINC makes it run.</p></div>
+        <div class="sec-art reveal" aria-hidden="true"><%- include('../partials/section-art', { kind: 'circuit' }) %></div>
       </div>
       <div class="grid grid-2 products">
         <% products.forEach(function (p, i) { %>
@@ -123,9 +123,9 @@
 
   <section aria-labelledby="why-title">
     <div class="wrap">
-      <div class="section-head">
-        <div><p class="label">Why now</p><h2 id="why-title">Every CBSE school in your city is a prospect</h2></div>
-        <p>Most schools have the Kaushal Bodh books. Few have the labs, kits, trained teachers or a way to run, track and grade it all.</p>
+      <div class="section-head has-art">
+        <div class="sh-text"><p class="label">Why now</p><h2 id="why-title">Every CBSE school in your city is a prospect</h2><p class="sh-lead">Most schools have the Kaushal Bodh books. Few have the labs, kits, trained teachers or a way to run, track and grade it all.</p></div>
+        <div class="sec-art reveal" aria-hidden="true"><%- include('../partials/section-art', { kind: 'deadline' }) %></div>
       </div>
       <ol class="timeline">
         <% [
@@ -143,9 +143,9 @@
 
   <section id="earn" class="band-alt" aria-labelledby="earn-title">
     <div class="wrap">
-      <div class="section-head">
-        <div><p class="label">How you earn</p><h2 id="earn-title">Points for the work, bigger points for the wins</h2></div>
-        <p>These are the live rates in the portal today. 1 point = <%= U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0) %>.</p>
+      <div class="section-head has-art">
+        <div class="sh-text"><p class="label">How you earn</p><h2 id="earn-title">Points for the work, bigger points for the wins</h2><p class="sh-lead">These are the live rates in the portal today. 1 point = <%= U.inr(settings.point_value, settings.point_value % 1 ? 2 : 0) %>.</p></div>
+        <div class="sec-art reveal" aria-hidden="true"><%- include('../partials/section-art', { kind: 'growth' }) %></div>
       </div>
       <div class="grid grid-3 earn-grid">
         <div class="card">
@@ -197,9 +197,9 @@
 
   <section aria-labelledby="why-you-title">
     <div class="wrap">
-      <div class="section-head">
-        <div><p class="label">Built for go-getters</p><h2 id="why-you-title">More than pocket money</h2></div>
-        <p>A real sales role with real schools, on your own schedule, that looks great on your CV.</p>
+      <div class="section-head has-art">
+        <div class="sh-text"><p class="label">Built for go-getters</p><h2 id="why-you-title">More than pocket money</h2><p class="sh-lead">A real sales role with real schools, on your own schedule, that looks great on your CV.</p></div>
+        <div class="sec-art reveal" aria-hidden="true"><%- include('../partials/section-art', { kind: 'orbit' }) %></div>
       </div>
       <div class="grid grid-3 perks">
         <% [
@@ -218,9 +218,9 @@
 
   <section id="seats" aria-labelledby="seats-title">
     <div class="wrap">
-      <div class="section-head">
-        <div><p class="label">A small team per city</p><h2 id="seats-title"><%= U.num(cap.maxSeats) %> seats across <%= U.num(cap.maxCities) %> cities</h2></div>
-        <p>Bigger cities have room for a few partners, smaller ones for just one. Once a city's seats are taken, it closes.</p>
+      <div class="section-head has-art">
+        <div class="sh-text"><p class="label">A small team per city</p><h2 id="seats-title"><%= U.num(cap.maxSeats) %> seats across <%= U.num(cap.maxCities) %> cities</h2><p class="sh-lead">Bigger cities have room for a few partners, smaller ones for just one. Once a city's seats are taken, it closes.</p></div>
+        <div class="sec-art reveal" aria-hidden="true"><%- include('../partials/section-art', { kind: 'cities' }) %></div>
       </div>
       <div class="grid grid-4 tiers">
         <% cap.tiers.forEach(function (t, i) { %>
@@ -237,7 +237,8 @@
 
   <section id="faq" class="band-alt" aria-labelledby="faq-title">
     <div class="wrap faq-wrap">
-      <div><p class="label">Questions</p><h2 id="faq-title">Good to know</h2><p class="muted">Anything else? Write to <a href="mailto:<%= settings.support_email %>"><%= settings.support_email %></a>.</p></div>
+      <div><p class="label">Questions</p><h2 id="faq-title">Good to know</h2><p class="muted">Anything else? Write to <a href="mailto:<%= settings.support_email %>"><%= settings.support_email %></a>.</p>
+        <div class="sec-art reveal" aria-hidden="true"><%- include('../partials/section-art', { kind: 'chat' }) %></div></div>
       <div class="faq">
         <% [
           ['Who can apply?', 'Anyone 18 or older who is comfortable talking to school principals: college students, recent graduates and working people who want to earn on the side. Speaking the local language helps a lot.'],
@@ -256,7 +257,7 @@
 
   <section class="cta band-dark" aria-labelledby="cta-title">
     <span class="cta-orb a" aria-hidden="true"></span><span class="cta-orb b" aria-hidden="true"></span>
-    <div class="coins-3d" aria-hidden="true"><canvas data-coins-3d></canvas></div>
+    <div class="net-3d" aria-hidden="true"><canvas data-net-3d></canvas></div>
     <div class="wrap">
       <p class="label">Your city is waiting</p>
       <h2 id="cta-title">Claim your seat before someone else does</h2>

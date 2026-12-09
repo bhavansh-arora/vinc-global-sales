@@ -69,6 +69,28 @@
     }
   }
 
+  /* Section illustrations: SVG motion starts when the art scrolls in and stops while it is off
+     screen. With reduced motion each one holds a single, mostly-complete frame. */
+  const arts = $$('.sec-art');
+  if (arts.length) {
+    const svgsOf = (el) => $$('svg.art', el).filter((s) => typeof s.pauseAnimations === 'function');
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window);
+    arts.forEach((a) => svgsOf(a).forEach((s) => { s.pauseAnimations(); if (still) s.setCurrentTime(5.6); }));
+    if (!still) {
+      const started = new WeakSet();
+      const io2 = new IntersectionObserver((es) => es.forEach((en) => {
+        const a = en.target;
+        a.classList.toggle('off', !en.isIntersecting);
+        svgsOf(a).forEach((s) => {
+          if (!en.isIntersecting) { s.pauseAnimations(); return; }
+          if (!started.has(s)) { started.add(s); s.setCurrentTime(0); }
+          s.unpauseAnimations();
+        });
+      }), { rootMargin: '60px 0px' });
+      arts.forEach((a) => io2.observe(a));
+    }
+  }
+
   /* 3D tilt: cards lean toward the pointer; the hero card follows the pointer across the hero */
   const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (finePointer) {

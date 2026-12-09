@@ -1,9 +1,9 @@
 // 3D scenes for the landing page, built on three.js.
 // Bundled and minified into public/js/scene3d.js with: npm run build:3d
 //
-// Hero: a low-poly globe with glowing district pins, orbit rings, gold ₹ coins orbiting it,
-// floating "lab kit" blocks and a particle field, with pointer parallax.
-// Call to action: gold coins tumbling down behind the text.
+// Hero: a low-poly globe with glowing city pins, orbit rings, floating "lab kit" blocks and a
+// particle field, with pointer parallax.
+// Call to action: a slowly turning network of cities, linked where they are close.
 //
 // Everything is decoration (the canvases are aria-hidden). Without WebGL, or with Save-Data on,
 // nothing is drawn and the page looks as it did. With reduced motion, one still frame is drawn.
@@ -30,44 +30,20 @@ function token(name, fallback) {
   return new Color(v || fallback);
 }
 
-/** The ₹ face of a coin, drawn once onto a canvas. */
-function coinFace() {
+/** A soft round dot, drawn once, for point sprites. */
+function dotTexture() {
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = 64;
   const g = c.getContext('2d');
-  const grd = g.createRadialGradient(96, 86, 18, 128, 128, 132);
-  grd.addColorStop(0, '#FFEAB0');
-  grd.addColorStop(0.5, '#EDB64E');
-  grd.addColorStop(1, '#A86F17');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.35, 'rgba(255,255,255,.85)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grd;
-  g.fillRect(0, 0, 256, 256);
-  g.lineWidth = 9;
-  g.strokeStyle = 'rgba(120, 72, 8, .55)';
-  g.beginPath(); g.arc(128, 128, 106, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = 'rgba(120, 72, 8, .45)';
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    g.beginPath(); g.arc(128 + Math.cos(a) * 118, 128 + Math.sin(a) * 118, 2.6, 0, Math.PI * 2); g.fill();
-  }
-  g.font = '700 150px Lora, Georgia, "Times New Roman", serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(255, 244, 214, .7)';
-  g.fillText('₹', 131, 141);
-  g.fillStyle = '#7E500C';
-  g.fillText('₹', 128, 137);
+  g.fillRect(0, 0, 64, 64);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
-  t.anisotropy = 4;
   return t;
-}
-
-function coinKit() {
-  const face = coinFace();
-  const geometry = new CylinderGeometry(0.42, 0.42, 0.075, 56, 1);
-  const rim = new MeshStandardMaterial({ color: 0xd9a441, metalness: 1, roughness: 0.22 });
-  const cap = new MeshStandardMaterial({ map: face, metalness: 0.75, roughness: 0.3 });
-  return { geometry, materials: [rim, cap, cap] };
 }
 
 function makeRenderer(canvas) {
@@ -182,19 +158,6 @@ function hero(canvas) {
   ringB.rotation.set(1.42, -0.45, -0.2);
   globeGroup.add(ringA, ringB);
 
-  // Gold coins orbiting the globe.
-  const coin = coinKit();
-  const coins = [];
-  const nCoins = small() ? 5 : 8;
-  for (let i = 0; i < nCoins; i++) {
-    const m = new Mesh(coin.geometry, coin.materials);
-    const s = 0.62 + (i % 3) * 0.12;
-    m.scale.setScalar(s);
-    m.userData = { phase: (i / nCoins) * Math.PI * 2, r: 2.15 + (i % 2) * 0.4, tilt: 0.32 + (i % 3) * 0.08, spin: 1.1 + (i % 4) * 0.35 };
-    rig.add(m);
-    coins.push(m);
-  }
-
   // Floating lab kits: rounded blocks and small gems in the brand colours.
   const kitColours = ['--amber', '--rust', '--plum', '--olive', '--teal-2'];
   const kits = [];
@@ -270,16 +233,6 @@ function hero(canvas) {
     ringB.rotation.z = -0.2 - t * 0.18;
     pins.forEach((p) => { const s = 1 + Math.sin(t * 2.4 + p.userData.phase) * 0.25; p.scale.set(s, s, s); });
 
-    coins.forEach((c, i) => {
-      const u = c.userData;
-      const a = u.phase + t * 0.32;
-      const x = Math.cos(a) * u.r;
-      const z = Math.sin(a) * u.r;
-      c.position.set(layout.gx + x, layout.gy + Math.sin(a) * u.r * u.tilt + Math.sin(t * 1.3 + i) * 0.08, z * 0.8);
-      c.rotation.set(Math.PI / 2 + Math.sin(t * 0.9 + i) * 0.35, t * u.spin + u.phase, 0.25);
-      c.scale.setScalar((0.62 + (i % 3) * 0.12) * Math.min(1, Math.max(0.001, intro * 1.1 - i * 0.04)));
-    });
-
     kits.forEach((k) => {
       const u = k.userData;
       k.position.y = u.base.y + Math.sin(t * 0.8 + u.phase) * 0.16;
@@ -301,69 +254,128 @@ function hero(canvas) {
   return true;
 }
 
-/* ------------------------------------------------------------------ Coin rain */
+/* ------------------------------------------------------------------ City network */
 
-function coinRain(canvas) {
+function network(canvas) {
   const host = canvas.parentElement;
   const renderer = makeRenderer(canvas);
   if (!renderer) return false;
+  renderer.toneMapping = 0;
   const scene = new Scene();
-  const pmrem = new PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.7;
-  const camera = new PerspectiveCamera(40, 1, 0.1, 100);
-  camera.position.set(0, 0, 12);
-  const key = new DirectionalLight(0xfff0d4, 2.2);
-  key.position.set(3, 5, 8);
-  scene.add(new HemisphereLight(0xfff3df, 0x3a2618, 1), key);
+  const camera = new PerspectiveCamera(42, 1, 0.1, 100);
+  camera.position.set(0, 0, 13);
+  const rig = new Group();
+  scene.add(rig);
 
-  const coin = coinKit();
-  const coins = [];
-  let half = { w: 8, h: 5 };
-  const place = (c, top) => {
-    // Mostly at the sides, so the headline and buttons stay clear.
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const x = side * (half.w * (small() ? 0.55 + Math.random() * 0.45 : 0.5 + Math.random() * 0.5));
-    c.position.set(x, top ? half.h + 1 + Math.random() * half.h * 2 : (Math.random() * 2 - 1) * half.h, -Math.random() * 5);
-    c.userData = { v: 0.45 + Math.random() * 0.6, sx: 0.6 + Math.random() * 1.6, sy: 0.8 + Math.random() * 1.8, drift: Math.random() * Math.PI * 2 };
-  };
-  const count = small() ? 14 : 26;
-  for (let i = 0; i < count; i++) {
-    const m = new Mesh(coin.geometry, coin.materials);
-    m.scale.setScalar(0.7 + Math.random() * 0.5);
-    m.rotation.set(Math.random() * 6, Math.random() * 6, 0);
-    coins.push(m);
-    scene.add(m);
+  // Cities sit in two loose clouds, left and right, so the headline in the middle stays clear.
+  const n = small() ? 46 : 90;
+  const nodes = [];
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1;
+    const x = side * (3.2 + Math.random() * 6.2);
+    const y = (Math.random() * 2 - 1) * 4.2;
+    const z = (Math.random() * 2 - 1) * 3;
+    nodes.push({ base: [x, y, z], p: [x, y, z], phase: Math.random() * Math.PI * 2, speed: 0.25 + Math.random() * 0.4, hot: Math.random() < 0.22 });
   }
-  const resize = (w, h) => {
-    const vh = 2 * Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
-    half = { w: (vh * (w / h)) / 2, h: vh / 2 };
-    coins.forEach((c) => place(c, false));
+  const tex = dotTexture();
+  const mkPoints = (list, size) => {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(new Float32Array(list.length * 3), 3));
+    const m = new PointsMaterial({ map: tex, size, transparent: true, depthWrite: false, sizeAttenuation: true, opacity: 0.95 });
+    return { pts: new Points(g, m), list };
+  };
+  const calm = mkPoints(nodes.filter((d) => !d.hot), 0.32);
+  const hot = mkPoints(nodes.filter((d) => d.hot), 0.6);
+  rig.add(calm.pts, hot.pts);
+
+  // Links between nearby cities, rebuilt each frame as the cities drift.
+  const maxLinks = n * 6;
+  const lineGeo = new BufferGeometry();
+  lineGeo.setAttribute('position', new Float32BufferAttribute(new Float32Array(maxLinks * 6), 3));
+  const lineMat = new LineBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false });
+  const lines = new LineSegments(lineGeo, lineMat);
+  rig.add(lines);
+
+  // A few bright signals travelling along links.
+  const sig = mkPoints(Array.from({ length: small() ? 5 : 10 }, () => ({ a: 0, b: 1, t: Math.random() })), 0.42);
+  rig.add(sig.pts);
+
+  const recolour = () => {
+    calm.pts.material.color.copy(token('--band-accent', '#F0B44C'));
+    hot.pts.material.color.copy(token('--amber', '#D98A1C'));
+    sig.pts.material.color.copy(token('--teal-2', '#2A8378'));
+    lineMat.color.copy(token('--band-accent', '#F0B44C'));
+  };
+  recolour();
+  new MutationObserver(recolour).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolour);
+
+  const pointer = { x: 0, y: 0 };
+  const band = canvas.closest('section') || host;
+  band.addEventListener('pointermove', (e) => {
+    const r = band.getBoundingClientRect();
+    pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    pointer.y = ((e.clientY - r.top) / r.height) * 2 - 1;
+  }, { passive: true });
+
+  const LINK = 2.7;
+  let links = [];
+  const write = (set) => {
+    const a = set.pts.geometry.attributes.position;
+    set.list.forEach((d, i) => a.setXYZ(i, d.p[0], d.p[1], d.p[2]));
+    a.needsUpdate = true;
   };
   const frame = (t, dt) => {
-    coins.forEach((c) => {
-      const u = c.userData;
-      c.position.y -= u.v * dt;
-      c.position.x += Math.sin(t * 0.7 + u.drift) * dt * 0.08;
-      c.rotation.x += u.sx * dt;
-      c.rotation.y += u.sy * dt;
-      if (c.position.y < -half.h - 1.2) place(c, true);
+    nodes.forEach((d) => {
+      d.p[0] = d.base[0] + Math.sin(t * d.speed + d.phase) * 0.35;
+      d.p[1] = d.base[1] + Math.cos(t * d.speed * 0.8 + d.phase) * 0.3;
+      d.p[2] = d.base[2] + Math.sin(t * d.speed * 0.6 + d.phase * 2) * 0.3;
     });
+    write(calm); write(hot);
+
+    const pos = lineGeo.attributes.position;
+    links = [];
+    for (let i = 0; i < n && links.length < maxLinks; i++) {
+      for (let j = i + 1; j < n && links.length < maxLinks; j++) {
+        const a = nodes[i].p; const b = nodes[j].p;
+        const dx = a[0] - b[0]; const dy = a[1] - b[1]; const dz = a[2] - b[2];
+        if (dx * dx + dy * dy + dz * dz < LINK * LINK) {
+          pos.setXYZ(links.length * 2, a[0], a[1], a[2]);
+          pos.setXYZ(links.length * 2 + 1, b[0], b[1], b[2]);
+          links.push([i, j]);
+        }
+      }
+    }
+    lineGeo.setDrawRange(0, links.length * 2);
+    pos.needsUpdate = true;
+
+    sig.list.forEach((s) => {
+      s.t += dt * 0.6;
+      if (s.t >= 1 || !links.length || !nodes[s.a] || !nodes[s.b]) {
+        const l = links[Math.floor(Math.random() * links.length)] || [0, 1];
+        [s.a, s.b] = Math.random() < 0.5 ? l : [l[1], l[0]];
+        s.t = 0;
+      }
+      const a = nodes[s.a].p; const b = nodes[s.b].p;
+      s.p = [a[0] + (b[0] - a[0]) * s.t, a[1] + (b[1] - a[1]) * s.t, a[2] + (b[2] - a[2]) * s.t];
+    });
+    write(sig);
+
+    rig.rotation.y += ((pointer.x * 0.12 + Math.sin(t * 0.08) * 0.1) - rig.rotation.y) * 0.04;
+    rig.rotation.x += ((pointer.y * 0.08) - rig.rotation.x) * 0.04;
   };
-  run(host, renderer, scene, camera, frame, resize);
+  run(host, renderer, scene, camera, frame);
   return true;
 }
 
 /* ------------------------------------------------------------------ Start */
 
-async function init() {
+function init() {
   if (saveData) return;
-  // Wait (briefly) for the display font, so the ₹ on the coins uses it.
-  if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]);
   const h = document.querySelector('[data-hero-3d]');
   if (h && !hero(h)) h.remove();
-  const c = document.querySelector('[data-coins-3d]');
-  if (c && !coinRain(c)) c.remove();
+  const c = document.querySelector('[data-net-3d]');
+  if (c && !network(c)) c.remove();
 }
 
 init();

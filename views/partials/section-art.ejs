@@ -1,0 +1,165 @@
+<%
+  // Animated illustrations that sit beside each landing-page section heading.
+  // Pure SVG/CSS: SMIL for motion along paths, CSS for the rest. app.js pauses them off screen
+  // and holds a still frame when the visitor prefers reduced motion. All are decoration.
+  const ic = (name, size = 20) => icon(name).replace('<svg ', `<svg x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" `);
+%>
+<% if (kind === 'journey') { %>
+<%
+  // Six steps along a winding road; a light travels it and each step lights up as it passes.
+  const nodes = [[36, 170], [108, 94], [180, 134], [252, 72], [318, 122], [388, 48]];
+  const d = 'M36 170 C 70 170, 74 94, 108 94 C 142 94, 146 134, 180 134 C 214 134, 218 72, 252 72 C 286 72, 284 122, 318 122 C 352 122, 354 48, 388 48';
+  const at = [0, 0.227, 0.402, 0.598, 0.784, 1].map((f) => +(f * 0.8).toFixed(3));
+  const icons = ['user', 'map', 'pen', 'book', 'school', 'rupee'];
+%>
+<svg class="art art-journey" viewBox="0 0 420 220" role="presentation">
+  <path class="road" d="<%= d %>"/>
+  <path class="road-lit" d="<%= d %>" pathLength="1">
+    <animate attributeName="stroke-dashoffset" values="1;0;0;1" keyTimes="0;0.8;0.94;1" dur="8s" repeatCount="indefinite"/>
+  </path>
+  <% nodes.forEach(function (n, i) { %>
+  <g transform="translate(<%= n[0] %> <%= n[1] %>)">
+    <circle class="node-halo" r="22"><animate attributeName="opacity" values="0;0;.55;0;0" keyTimes="0;<%= at[i] %>;<%= Math.min(0.99, at[i] + 0.03) %>;<%= Math.min(0.995, at[i] + 0.12) %>;1" dur="8s" repeatCount="indefinite"/></circle>
+    <circle class="node" r="16"/>
+    <circle class="node-lit" r="16" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;<%= at[i] %>;<%= Math.min(0.99, at[i] + 0.02) %>;0.94;1" dur="8s" repeatCount="indefinite"/></circle>
+    <g class="node-ic"><%- ic(icons[i], 16) %></g>
+  </g>
+  <% }) %>
+  <circle class="traveller" r="6">
+    <animateMotion dur="8s" repeatCount="indefinite" keyPoints="0;1;1;1" keyTimes="0;0.8;0.94;1" calcMode="linear" path="<%= d %>"/>
+  </circle>
+  <text class="art-tag" x="36" y="208" text-anchor="middle">Apply</text>
+  <text class="art-tag" x="388" y="18" text-anchor="middle">Payout</text>
+</svg>
+
+<% } else if (kind === 'circuit') { %>
+<%
+  // A lab board: a VINC chip with signals running out along the traces to blinking parts.
+  const traces = [
+    'M170 88 H 120 V 40 H 40', 'M170 110 H 60 V 150 H 26', 'M170 132 H 132 V 190 H 70',
+    'M250 88 H 300 V 34 H 392', 'M250 110 H 350 V 96 H 396', 'M250 132 H 286 V 186 H 380',
+    'M196 70 V 26 H 230', 'M224 150 V 200 H 262',
+  ];
+  const ends = [[40, 40], [26, 150], [70, 190], [392, 34], [396, 96], [380, 186], [230, 26], [262, 200]];
+%>
+<svg class="art art-circuit" viewBox="0 0 420 220" role="presentation">
+  <% traces.forEach(function (t, i) { %>
+  <path class="trace" d="<%= t %>"/>
+  <path class="pulse p<%= i % 3 %>" d="<%= t %>" pathLength="1"><animate attributeName="stroke-dashoffset" values="0.12;-1" dur="<%= 2.4 + (i % 4) * 0.5 %>s" begin="<%= (i * 0.37).toFixed(2) %>s" repeatCount="indefinite"/></path>
+  <% }) %>
+  <% ends.forEach(function (e, i) { %>
+  <circle class="pad" cx="<%= e[0] %>" cy="<%= e[1] %>" r="7"/>
+  <circle class="led l<%= i % 3 %>" cx="<%= e[0] %>" cy="<%= e[1] %>" r="3.5"><animate attributeName="opacity" values=".25;1;.25" dur="<%= 1.6 + (i % 3) * 0.6 %>s" begin="<%= (i * 0.29).toFixed(2) %>s" repeatCount="indefinite"/></circle>
+  <% }) %>
+  <g class="gear" transform="translate(330 150)">
+    <circle r="15" class="gear-teeth"/><circle r="6" class="gear-hub"/>
+    <animateTransform attributeName="transform" type="rotate" from="0 330 150" to="360 330 150" dur="9s" repeatCount="indefinite" additive="sum"/>
+  </g>
+  <g class="gear small" transform="translate(352 128)">
+    <circle r="9" class="gear-teeth"/><circle r="3.5" class="gear-hub"/>
+    <animateTransform attributeName="transform" type="rotate" from="0 352 128" to="-360 352 128" dur="5.4s" repeatCount="indefinite" additive="sum"/>
+  </g>
+  <rect class="chip-body" x="170" y="70" width="80" height="80" rx="12"/>
+  <% [0, 1, 2, 3].forEach(function (k) { %><rect class="chip-pin" x="<%= 180 + k * 18 %>" y="62" width="6" height="8" rx="2"/><rect class="chip-pin" x="<%= 180 + k * 18 %>" y="150" width="6" height="8" rx="2"/><% }) %>
+  <rect class="chip-core" x="184" y="84" width="52" height="52" rx="8"><animate attributeName="opacity" values=".55;1;.55" dur="2.8s" repeatCount="indefinite"/></rect>
+  <text class="chip-label" x="210" y="115" text-anchor="middle">VINC</text>
+</svg>
+
+<% } else if (kind === 'deadline') { %>
+<%
+  // How much of the time between the CBSE circular (Oct 2025) and the lab deadline (Aug 2027) has gone.
+  const [y, m] = U.today().split('-').map(Number);
+  const total = (2027 - 2025) * 12 + (8 - 10);
+  const left = Math.max(0, (2027 - y) * 12 + (8 - m));
+  const p = Math.min(1, Math.max(0, (total - left) / total));
+%>
+<svg class="art art-deadline" viewBox="0 0 420 220" role="presentation" style="--p:<%= p.toFixed(3) %>">
+  <g transform="translate(112 110)">
+    <circle class="dial-glow" r="96"><animate attributeName="r" values="88;100;88" dur="4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".35;0;.35" dur="4s" repeatCount="indefinite"/></circle>
+    <circle class="dial-track" r="78"/>
+    <% for (let k = 0; k < 22; k++) { const a = (k / 22) * Math.PI * 2 - Math.PI / 2; %><line class="dial-tick" x1="<%= (Math.cos(a) * 64).toFixed(1) %>" y1="<%= (Math.sin(a) * 64).toFixed(1) %>" x2="<%= (Math.cos(a) * 58).toFixed(1) %>" y2="<%= (Math.sin(a) * 58).toFixed(1) %>"/><% } %>
+    <circle class="dial-arc" r="78" pathLength="1" transform="rotate(-90)"/>
+    <g class="dial-orbit"><circle cx="0" cy="-92" r="4.5" class="dial-dot"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="14s" repeatCount="indefinite"/></g>
+    <text class="dial-num" y="10" text-anchor="middle"><%= left %></text>
+    <text class="dial-sub" y="34" text-anchor="middle"><%= left === 1 ? 'month to go' : 'months to go' %></text>
+  </g>
+  <g transform="translate(232 70)">
+    <text class="art-kicker" y="0">CBSE deadline</text>
+    <text class="art-big" y="34">Aug 2027</text>
+    <text class="art-note" y="62">Composite Skill Labs due</text>
+    <text class="art-note" y="82">in every CBSE school.</text>
+    <rect class="art-bar" y="100" width="150" height="8" rx="4"/>
+    <rect class="art-bar-fill" y="100" width="150" height="8" rx="4"/>
+  </g>
+</svg>
+
+<% } else if (kind === 'growth') { %>
+<%
+  // Points piling up over a month: bars grow, a line follows them, and point chips float up.
+  const hs = [34, 58, 50, 86, 104, 96, 138];
+  const chips = [['+50', 82, 0], ['+150', 238, 1.3], ['+100', 134, 2.6], ['+500', 290, 3.9]];
+%>
+<svg class="art art-growth" viewBox="0 0 420 220" role="presentation">
+  <% [60, 100, 140].forEach(function (gy) { %><line class="grid-line" x1="20" x2="400" y1="<%= gy %>" y2="<%= gy %>"/><% }) %>
+  <line class="base-line" x1="20" x2="400" y1="190" y2="190"/>
+  <% hs.forEach(function (h, i) { const x = 40 + i * 52; %>
+  <rect class="bar b<%= i % 2 %>" x="<%= x %>" width="30" rx="6" y="190" height="0">
+    <animate attributeName="height" values="0;<%= h %>;<%= h %>;0" keyTimes="0;.3;.88;1" dur="7s" begin="<%= (i * 0.12).toFixed(2) %>s" repeatCount="indefinite" calcMode="spline" keySplines=".2 .8 .2 1;0 0 1 1;.6 0 .8 .2"/>
+    <animate attributeName="y" values="190;<%= 190 - h %>;<%= 190 - h %>;190" keyTimes="0;.3;.88;1" dur="7s" begin="<%= (i * 0.12).toFixed(2) %>s" repeatCount="indefinite" calcMode="spline" keySplines=".2 .8 .2 1;0 0 1 1;.6 0 .8 .2"/>
+  </rect>
+  <% }) %>
+  <polyline class="trend" pathLength="1" points="<%= hs.map((h, i) => `${55 + i * 52},${190 - h - 14}`).join(' ') %>">
+    <animate attributeName="stroke-dashoffset" values="1;1;0;0;1" keyTimes="0;.18;.5;.88;1" dur="7s" repeatCount="indefinite"/>
+  </polyline>
+  <% chips.forEach(function (c) { %>
+  <g class="pt-chip" opacity="0">
+    <rect x="<%= c[1] - 26 %>" y="-13" width="52" height="26" rx="13"/><text x="<%= c[1] %>" y="5" text-anchor="middle"><%= c[0] %></text>
+    <animateTransform attributeName="transform" type="translate" values="0 120;0 24" dur="5.2s" begin="<%= c[2] %>s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.15;.7;1" dur="5.2s" begin="<%= c[2] %>s" repeatCount="indefinite"/>
+  </g>
+  <% }) %>
+</svg>
+
+<% } else if (kind === 'orbit') { %>
+<%
+  // What partners get, circling a VINC certificate badge.
+  const rings = [['clock', 'M60 110 A 150 62 0 1 1 360 110 A 150 62 0 1 1 60 110', 0, 16], ['trophy', 'M60 110 A 150 62 0 1 1 360 110 A 150 62 0 1 1 60 110', -5.33, 16], ['wallet', 'M60 110 A 150 62 0 1 1 360 110 A 150 62 0 1 1 60 110', -10.66, 16],
+    ['gift', 'M110 110 A 100 40 0 1 0 310 110 A 100 40 0 1 0 110 110', 0, 11], ['shield', 'M110 110 A 100 40 0 1 0 310 110 A 100 40 0 1 0 110 110', -5.5, 11]];
+%>
+<svg class="art art-orbit" viewBox="0 0 420 220" role="presentation">
+  <ellipse class="ring" cx="210" cy="110" rx="150" ry="62"/>
+  <ellipse class="ring dashed" cx="210" cy="110" rx="100" ry="40"/>
+  <circle class="badge-glow" cx="210" cy="110" r="44"><animate attributeName="r" values="40;52;40" dur="3.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".45;.1;.45" dur="3.6s" repeatCount="indefinite"/></circle>
+  <circle class="badge" cx="210" cy="110" r="34"/>
+  <g class="badge-ic" transform="translate(210 100)"><%- ic('star', 24) %></g>
+  <text class="badge-tag" x="210" y="129" text-anchor="middle">CERTIFIED</text>
+  <% rings.forEach(function (r, i) { %>
+  <g class="moon m<%= i %>">
+    <circle r="19" class="moon-bg"/><g class="moon-ic"><%- ic(r[0], 18) %></g>
+    <animateMotion dur="<%= r[3] %>s" begin="<%= r[2] %>s" repeatCount="indefinite" path="<%= r[1] %>"/>
+  </g>
+  <% }) %>
+</svg>
+
+<% } else if (kind === 'cities') { %>
+<%
+  // A field of cities lighting up: bigger dots for bigger tiers, roughly in the programme's proportions.
+  const cols = 15; const rows = 7;
+  const tierAt = (i) => { const r = ((i * 7919) % 101) / 101; return r < 0.04 ? 1 : r < 0.18 ? 2 : r < 0.48 ? 3 : 4; };
+%>
+<div class="art art-cities" role="presentation">
+  <div class="city-grid" style="--cols:<%= cols %>">
+    <% for (let i = 0; i < cols * rows; i++) { const t = tierAt(i); %><span class="city t<%= t %>" style="--d:<%= (((i * 37) % 97) / 97 * 6).toFixed(2) %>s"></span><% } %>
+  </div>
+  <div class="city-legend"><% [1, 2, 3, 4].forEach(function (t) { %><span><i class="city t<%= t %>"></i>Tier <%= t %></span><% }) %></div>
+</div>
+
+<% } else if (kind === 'chat') { %>
+<div class="art art-chat" role="presentation">
+  <div class="bubble q b1"><%- icon('user') %><span>Do I need sales experience?</span></div>
+  <div class="bubble typing b2"><i></i><i></i><i></i></div>
+  <div class="bubble a b3"><span>No. The training covers it, step by step.</span></div>
+  <div class="bubble q b4"><%- icon('user') %><span>When do I get paid?</span></div>
+  <div class="bubble a b5"><span>Every month, straight to your bank.</span></div>
+</div>
+<% } %>
