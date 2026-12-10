@@ -1,18 +1,33 @@
 <footer class="site-footer">
   <div class="wrap">
-    <div class="foot-row">
+    <div class="foot">
+      <blockquote>Bring hands-on skills to every school in your city.</blockquote>
+      <a class="btn btn-amber" href="/apply">Apply in 2 minutes <%- icon('arrow', 'arrow') %></a>
+    </div>
+    <div class="foot-parts reveal" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--rust)"></i><i style="background:var(--teal)"></i><i style="background:var(--plum)"></i></div>
+    <div class="foot-info">
       <div>
-        <%- include('brand') %>
-        <p style="margin-top:10px">The sales partner programme of VINC. Bengaluru.</p>
+        <p class="foot-head">Corporate office</p>
+        <address><strong>VINC DEEPTECH PVT. LTD.</strong><br>Unit No. 2201A, 22nd Floor, World Trade Center, Brigade Gateway, 26/1, Dr. Rajkumar Road, Malleshwaram / Rajajinagar Extension, Bengaluru, Karnataka 560055, India</address>
       </div>
-      <div class="foot-links">
-        <a href="https://vinc-global.com" rel="noopener">vinc-global.com</a>
-        <a href="https://vinc-lab.com" rel="noopener">vinc-lab.com</a>
-        <a href="https://lms.vinc-lab.com" rel="noopener">lms.vinc-lab.com</a>
+      <div>
+        <p class="foot-head">Email</p>
         <a href="mailto:<%= settings.support_email %>"><%= settings.support_email %></a>
-        <a href="/login">Log in</a>
+        <p class="foot-head" style="margin-top:18px">Partners</p>
+        <a href="/login">Partner login</a>
       </div>
     </div>
-    <p class="fine">Kaushal Bodh and Kaushal Vikas are NCERT textbooks. VINC is an independent provider and is not affiliated with or endorsed by NCERT or CBSE. VINC Sales Partners are independent partners, not employees. Points are converted to money at the rate published in the portal, after tax deducted at source where applicable. Earnings shown on this page are examples, not promises.</p>
+    <nav class="policies" aria-label="Company policies">
+      <a href="https://vinc-lab.com/policies/terms.html">Terms &amp; Conditions</a>
+      <a href="https://vinc-lab.com/policies/privacy.html">Privacy Policy</a>
+      <a href="https://vinc-lab.com/policies/refund.html">Refund Policy</a>
+      <a href="https://vinc-lab.com/policies/shipping.html">Shipping Policy</a>
+      <a href="https://vinc-lab.com/policies/cookies.html">Cookie Policy</a>
+      <a href="https://vinc-lab.com/policies/disclaimer.html">Disclaimer</a>
+      <a href="https://vinc-global.com">vinc-global.com</a>
+      <a href="https://vinc-lab.com">vinc-lab.com</a>
+    </nav>
+    <p class="foot-fine">Kaushal Bodh and Kaushal Vikas are NCERT textbooks. VINC is an independent provider and is not affiliated with or endorsed by NCERT or CBSE. VINC Sales Partners are independent partners, not employees. Points are converted to money at the rate published in the portal, after tax deducted at source where applicable. Earnings shown on this page are examples, not promises.</p>
+    <p class="copyright">© <%= new Date().getFullYear() %> VINC DEEPTECH PVT. LTD. All rights reserved.</p>
   </div>
 </footer>

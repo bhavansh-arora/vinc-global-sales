@@ -5,8 +5,9 @@
 <%
   const vt = Object.fromEntries(visitTypes.map((t) => [t.key, t.points]));
   const lc = products.find((p) => p.points_mode === 'fixed');
+  const lms = products.find((p) => p.points_mode === 'percent');
   const ex = {
-    first: 12, follow: 20, principal: 6, demo: 4, weeks: 4, enrol: 3,
+    first: 14, follow: 24, principal: 8, demo: 6, weeks: 4, enrol: 10, contract: 300000,
   };
   const exRows = [
     [`${ex.first} first visits to new schools`, ex.first * (vt.first_visit || 0)],
@@ -17,11 +18,12 @@
     ['Monthly visit target reached', settings.target_visits_bonus],
   ];
   if (lc) exRows.push([`${ex.enrol} Learning Centre enrolments`, ex.enrol * lc.points_value]);
+  if (lms) exRows.push([`₹${ex.contract / 100000} lakh LMS contract signed`, Math.round((ex.contract * lms.points_value) / 100 / (settings.point_value || 1))]);
   const exTotal = exRows.reduce((s, r) => s + r[1], 0);
   const calc = {
     rate: settings.point_value, week: settings.week_bonus_points, weekDays: settings.week_bonus_days, tv: settings.target_visits, tvb: settings.target_visits_bonus,
     first: vt.first_visit || 0, follow: vt.follow_up || 0, principal: vt.principal_meeting || 0, demo: vt.demo || 0,
-    pct: (products.find((p) => p.points_mode === 'percent') || {}).points_value || 0, enrol: lc ? lc.points_value : 0,
+    pct: lms ? lms.points_value : 0, enrol: lc ? lc.points_value : 0,
   };
 %>
 <main id="top">
@@ -179,10 +181,10 @@
       <div class="card calc" id="calc" data-calc="<%= JSON.stringify(calc) %>">
         <div class="calc-in">
           <h3>Estimate your month</h3>
-          <label class="range"><span>School visits per week <output data-out="visits">10</output></span><input type="range" min="0" max="30" value="10" data-in="visits"></label>
-          <label class="range"><span>Demos per month <output data-out="demos">4</output></span><input type="range" min="0" max="20" value="4" data-in="demos"></label>
-          <% if (calc.enrol) { %><label class="range"><span>Learning Centre enrolments per month <output data-out="enrols">2</output></span><input type="range" min="0" max="20" value="2" data-in="enrols"></label><% } %>
-          <% if (calc.pct) { %><label class="range"><span>LMS contract value signed per month <output data-out="contract">₹0</output></span><input type="range" min="0" max="500000" step="25000" value="0" data-in="contract"></label><% } %>
+          <label class="range"><span>School visits per week <output data-out="visits">12</output></span><input type="range" min="0" max="30" value="12" data-in="visits"></label>
+          <label class="range"><span>Demos per month <output data-out="demos">6</output></span><input type="range" min="0" max="20" value="6" data-in="demos"></label>
+          <% if (calc.enrol) { %><label class="range"><span>Learning Centre enrolments per month <output data-out="enrols">10</output></span><input type="range" min="0" max="40" value="10" data-in="enrols"></label><% } %>
+          <% if (calc.pct) { %><label class="range"><span>LMS contract value signed per month <output data-out="contract">₹3,00,000</output></span><input type="range" min="0" max="1000000" step="25000" value="300000" data-in="contract"></label><% } %>
         </div>
         <div class="calc-out">
           <span class="label">Estimated monthly earnings</span>
