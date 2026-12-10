@@ -1,18 +1,8 @@
 'use strict';
-// First-run content: districts, visit types, products and starter training modules.
+// First-run content: territories, visit types, products and starter training modules.
 // Each block runs only when its table is empty, so admin edits are never overwritten.
 // Product points below are starting values: set your real numbers in Admin → Products & points.
 const db = require('./db');
-
-// Starter territories for a new install: [city, state, tier]. The admin adds the rest under Territories.
-const DISTRICTS = [
-  ['Ahmedabad', 'Gujarat', 1], ['Bengaluru', 'Karnataka', 1], ['Chennai', 'Tamil Nadu', 1], ['Delhi', 'Delhi', 1],
-  ['Hyderabad', 'Telangana', 1], ['Kolkata', 'West Bengal', 1], ['Mumbai', 'Maharashtra', 1], ['Pune', 'Maharashtra', 1],
-  ['Mysuru', 'Karnataka', 2], ['Dakshina Kannada (Mangaluru)', 'Karnataka', 2], ['Dharwad (Hubballi-Dharwad)', 'Karnataka', 2],
-  ['Belagavi', 'Karnataka', 2], ['Kalaburagi', 'Karnataka', 2], ['Davanagere', 'Karnataka', 2], ['Ballari', 'Karnataka', 2],
-  ['Shivamogga', 'Karnataka', 2], ['Tumakuru', 'Karnataka', 2],
-  ['Udupi', 'Karnataka', 3], ['Hassan', 'Karnataka', 3], ['Mandya', 'Karnataka', 3], ['Bengaluru Rural', 'Karnataka', 3],
-];
 
 const VISIT_TYPES = [
   ['first_visit', 'First visit to a new school', 50, 1],
@@ -168,10 +158,8 @@ Tell us through **Profile → Exit**: hand over your open schools, sign the exit
 
 function seedBase() {
   db.tx(() => {
-    if (!db.prepare('SELECT 1 FROM districts LIMIT 1').get()) {
-      const ins = db.prepare('INSERT INTO districts (name, state, tier) VALUES (?, ?, ?)');
-      for (const [n, s, t] of DISTRICTS) ins.run(n, s, t);
-    }
+    // Every district of India, in four tiers (src/territory-map.js).
+    if (!db.prepare('SELECT 1 FROM districts LIMIT 1').get()) db.applyTerritoryMap();
     if (!db.prepare('SELECT 1 FROM visit_types LIMIT 1').get()) {
       const ins = db.prepare('INSERT INTO visit_types (key, label, points, sort) VALUES (?,?,?,?)');
       for (const v of VISIT_TYPES) ins.run(...v);

@@ -29,6 +29,19 @@ const citiesAllowed = (tier) => Math.max(0, Math.round(Number(S.get(`tier${tierO
 const districtsOf = (userId) => db.prepare(`SELECT d.*, s.assigned_at AS seat_since FROM districts d JOIN seats s ON s.district_id = d.id
   WHERE s.user_id = ? ORDER BY d.name`).all(userId);
 
+/** The india.js districts a territory stands for. */
+function coversOf(d) {
+  if (d.covers == null) return [d.name];
+  try { const c = JSON.parse(d.covers); return Array.isArray(c) ? c.map(String) : [d.name]; } catch { return [d.name]; }
+}
+/** A short note on what a territory covers, when its name doesn't say it: "Dakshina Kannada", "11 districts", "in Thane district". */
+function areaOf(d) {
+  const c = coversOf(d);
+  if (!c.length) return d.notes && /^City in /.test(d.notes) ? d.notes.replace(/^City in/, 'in') : '';
+  if (c.length === 1 && c[0] === d.name) return '';
+  return c.length <= 2 ? c.join(' + ') : `${c.length} districts`;
+}
+
 /** Every territory with its seat count, filled seats and partner names. */
 function territories({ activeOnly = false } = {}) {
   return db.prepare(`SELECT d.*,
@@ -37,7 +50,7 @@ function territories({ activeOnly = false } = {}) {
     FROM districts d ${activeOnly ? 'WHERE d.active = 1' : ''} ORDER BY d.state, d.name`).all().map((d) => {
     const seats = seatsPerCity(d.tier);
     const partners = (d.partner_list || '').split(';').filter(Boolean).map((x) => { const [name, id] = x.split('|'); return { name, id: Number(id) }; });
-    return { ...d, tier: tierOf(d.tier), seats, open: Math.max(0, seats - d.filled), partners };
+    return { ...d, tier: tierOf(d.tier), seats, open: Math.max(0, seats - d.filled), partners, covers: coversOf(d), area: areaOf(d) };
   });
 }
 

@@ -234,6 +234,36 @@
         </div>
         <% }) %>
       </div>
+
+      <% const byTier = cap.tiers.map(function (t) {
+           const rows = districts.filter(function (d) { return d.tier === t.tier; });
+           const states = [...new Set(rows.map(function (d) { return d.state; }))].sort();
+           return { t, rows, states: states.map(function (s) { return { name: s, rows: rows.filter(function (d) { return d.state === s; }).sort(function (a, b) { return a.name.localeCompare(b.name); }) }; }) };
+         }); %>
+      <div class="card city-finder reveal" data-city-finder>
+        <div class="cf-head">
+          <div><h3>Find your city</h3><p class="muted small">All <%= U.num(districts.length) %> cities and districts, by tier. Pick yours when you apply.</p></div>
+          <label class="search cf-search"><%- icon('search') %><input class="input" type="search" data-city-search placeholder="Type a city or district" aria-label="Find a city or district" autocomplete="off"></label>
+        </div>
+        <p class="cf-result muted small" data-city-result aria-live="polite" hidden></p>
+        <div class="cf-tiers">
+          <% byTier.forEach(function (g) { %>
+          <details class="cf-tier" data-cf-tier>
+            <summary><b><%= g.t.label %></b><span class="muted"><%= U.num(g.rows.length) %> cit<%= g.rows.length === 1 ? 'y' : 'ies' %> · <%= g.t.per %> partner<%= g.t.per === 1 ? '' : 's' %> each</span></summary>
+            <div class="cf-states">
+              <% g.states.forEach(function (st) { %>
+              <div class="cf-state" data-cf-state>
+                <h4><%= st.name %></h4>
+                <ul>
+                  <% st.rows.forEach(function (d) { %><li data-k="<%= [d.name, d.state, d.notes || ''].concat(d.covers).join(' ').toLowerCase() %>"<%- d.open ? '' : ' class="full"' %>><span><%= d.name %><% if (d.area) { %> <small><%= d.area %></small><% } %></span><em><%= d.open ? `${d.open} open` : 'Full' %></em></li><% }) %>
+                </ul>
+              </div>
+              <% }) %>
+            </div>
+          </details>
+          <% }) %>
+        </div>
+      </div>
     </div>
   </section>
 

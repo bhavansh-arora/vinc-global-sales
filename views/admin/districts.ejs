@@ -20,13 +20,21 @@
 </table></div>
 <p class="muted small" style="margin:-8px 0 20px">Partners per city and the city limit for each tier are under <a href="/admin/settings">Settings</a>.</p>
 
+<form method="get" action="/admin/districts" class="filters filter-bar" style="margin-bottom:16px">
+  <% if (tierF) { %><input type="hidden" name="tier" value="<%= tierF %>"><% } %>
+  <label class="search"><%- icon('search') %><input class="input" type="search" name="q" value="<%= q %>" placeholder="Find a city or district" aria-label="Find a city or district"></label>
+  <label class="field inline"><span>State</span><select class="input" name="state"><option value="">All</option><% stateList.forEach(function (s) { %><option<%= s === stateF ? ' selected' : '' %>><%= s %></option><% }) %></select></label>
+  <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+  <span class="muted small" style="align-self:center"><% if (inUseOnly) { %>Showing the <%= U.num(rows.length) %> territories with partners, schools or applicants (and any switched off). Search or pick a state or tier for the rest, or <a href="/admin/districts?all=1">show all <%= U.num(total) %></a>.<% } else { %><%= U.num(rows.length) %> of <%= U.num(total) %> territories<% if (q || stateF || req_all) { %> · <a href="/admin/districts<%= tierF ? `?tier=${tierF}` : '' %>">Clear</a><% } %><% } %></span>
+</form>
+
 <div class="two-col wide-left">
   <div class="table-wrap"><table class="t">
     <thead><tr><th>City</th><th>Tier</th><th>Partners</th><th class="num">Schools</th><th class="num">Won</th><th class="num">Applicants</th><th></th></tr></thead>
-    <tbody><% if (!rows.length) { %><tr><td colspan="7" class="muted">No territories<%= tierF ? ` in ${tierLabels[tierF]}` : '' %> yet.</td></tr><% } %>
+    <tbody><% if (!rows.length) { %><tr><td colspan="7" class="muted">No territories<%= tierF ? ` in ${tierLabels[tierF]}` : '' %><%= q || stateF ? ' match' : ' yet' %>.</td></tr><% } %>
       <% let st = null; rows.forEach(function (d) { if (d.state !== st) { st = d.state; %><tr class="group-row"><td colspan="7"><%= st %></td></tr><% } %>
-      <tr class="<%= d.active ? '' : 'void-row' %>">
-        <td><b><%= d.name %></b><% if (d.notes) { %><div class="muted small"><%= d.notes %></div><% } %></td>
+      <tr id="d<%= d.id %>" class="<%= d.active ? '' : 'void-row' %>">
+        <td><b><%= d.name %></b><% if (d.covers.length && (d.covers.length > 1 || d.covers[0] !== d.name)) { %><div class="muted small">Covers <%= d.covers.join(', ') %></div><% } %><% if (d.notes) { %><div class="muted small"><%= d.notes %></div><% } %></td>
         <td class="small nowrap"><%= tierLabels[d.tier] %></td>
         <td class="small">
           <div><span class="chip <%= d.open ? 'ok' : '' %>"><%= d.filled %> of <%= d.seats %> seat<%= d.seats === 1 ? '' : 's' %></span></div>
@@ -38,6 +46,7 @@
           <form method="post" action="/admin/districts/<%= d.id %>"><%- csrfField() %><input type="hidden" name="tierF" value="<%= tierF %>">
             <input class="input" name="name" value="<%= d.name %>"><input class="input" name="state" value="<%= d.state %>">
             <select class="input" name="tier"><% tiers.forEach(function (t) { %><option value="<%= t %>"<%= d.tier === t ? ' selected' : '' %>><%= tierLabels[t] %></option><% }) %></select>
+            <input class="input" name="covers" value="<%= d.covers.join(', ') %>" placeholder="Districts it covers, comma-separated" title="Districts it covers. Applicants who pick one of these districts are offered this territory. Leave empty for a city inside a district that is its own territory.">
             <input class="input" name="notes" value="<%= d.notes || '' %>" placeholder="Notes (PIN codes, boundaries…)">
             <label class="check"><input type="checkbox" name="active"<%= d.active ? ' checked' : '' %>> Active</label>
             <button class="btn btn-primary btn-xs" type="submit">Save</button>

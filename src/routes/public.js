@@ -34,15 +34,18 @@ router.get('/', (req, res) => {
   res.render('public/landing', { title: 'Become a VINC Sales Partner', ...landingData() });
 });
 
+const pick = (d) => ({ id: d.id, name: d.area ? `${d.name} (${d.area})` : d.name, tier: d.tier, open: d.open, seats: d.seats, taken: d.open === 0 });
+
 /** Data for the state → district pickers: VINC territories first, then every other district. */
 function applyData(districts) {
   const key = (n) => U.nameKey(String(n).replace(/\s*\(.*\)\s*$/, ''));
   const states = IN.STATE_NAMES.map((name) => {
     const territories = districts.filter((d) => d.state === name);
-    const taken = new Set(territories.flatMap((d) => [U.nameKey(d.name), key(d.name)]));
+    // A district that a territory covers ("Dakshina Kannada" under Mangaluru) is picked through that territory.
+    const taken = new Set(territories.flatMap((d) => [U.nameKey(d.name), key(d.name), ...d.covers.map((c) => U.nameKey(c))]));
     return {
       name,
-      territories: territories.map((d) => ({ id: d.id, name: d.name, tier: d.tier, open: d.open, seats: d.seats, taken: d.open === 0 })),
+      territories: territories.map(pick),
       others: IN.districtsOf(name).filter((n) => !taken.has(U.nameKey(n))),
     };
   });
@@ -50,7 +53,7 @@ function applyData(districts) {
   districts.filter((d) => !IN.isState(d.state)).forEach((d) => {
     let st = states.find((x) => x.name === d.state);
     if (!st) { st = { name: d.state, territories: [], others: [] }; states.push(st); }
-    st.territories.push({ id: d.id, name: d.name, tier: d.tier, open: d.open, seats: d.seats, taken: d.open === 0 });
+    st.territories.push(pick(d));
   });
   return states;
 }

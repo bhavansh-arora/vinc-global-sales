@@ -173,6 +173,31 @@ section { padding: clamp(64px, 9vw, 112px) 0; position: relative; }
 .tier-open { display: flex; align-items: center; gap: 8px; margin: 0; padding-top: 12px; border-top: 1px dashed var(--line); font-size: var(--t-small, 14px); font-weight: 600; color: var(--teal); }
 .tier-open .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
+/* Find your city: every territory by tier (landing) */
+.city-finder { margin-top: 22px; padding: 22px; }
+.cf-head { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: end; justify-content: space-between; }
+.cf-head h3 { margin: 0 0 4px; }
+.cf-head p { margin: 0; }
+.cf-search { flex: 0 1 340px; min-width: 220px; }
+.cf-result { margin: 14px 0 0; }
+.cf-tiers { margin-top: 16px; border-top: 1px solid var(--line); }
+.cf-tier { border-bottom: 1px solid var(--line); }
+.cf-tier > summary { display: flex; align-items: baseline; gap: 12px; padding: 14px 4px; cursor: pointer; list-style: none; }
+.cf-tier > summary::-webkit-details-marker { display: none; }
+.cf-tier > summary::after { content: "+"; margin-left: auto; font-family: var(--mono); font-size: 18px; color: var(--muted); }
+.cf-tier[open] > summary::after { content: "−"; }
+.cf-tier > summary .muted { font-size: var(--t-small); }
+.cf-states { columns: 3 260px; column-gap: 28px; padding: 4px 4px 18px; }
+.cf-state { break-inside: avoid; margin-bottom: 14px; }
+.cf-state h4 { margin: 0 0 4px; font-family: var(--mono); font-size: var(--t-label); font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.cf-state ul { margin: 0; padding: 0; list-style: none; }
+.cf-state li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: var(--t-small); border-bottom: 1px dotted color-mix(in srgb, var(--line) 70%, transparent); }
+.cf-state li small { color: var(--muted); }
+.cf-state li em { flex: none; font-style: normal; font-family: var(--mono); font-size: .78rem; color: var(--teal); }
+.cf-state li.full em { color: var(--muted); }
+.cf-state li.hit span { font-weight: 600; }
+[data-cf-hide] { display: none !important; }
+
 /* ---------- Section illustrations (views/partials/section-art.ejs) ---------- */
 .section-head.has-art { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px); align-items: center; gap: clamp(24px, 4vw, 64px); }
 .sh-text .sh-lead { margin-top: 16px; max-width: 34em; color: var(--ink-2); }

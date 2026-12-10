@@ -75,30 +75,47 @@ test('the sign-up form checks the state and district', async () => {
   const page = await client(srv.base).html('/apply');
   assert.match(page, /name="state"/);
   assert.match(page, /Maharashtra/, 'every state is offered');
+  // A district that a city territory covers is offered through that territory.
+  const mangaluru = db.prepare("SELECT id FROM districts WHERE name = 'Mangaluru' AND state = 'Karnataka'").get().id;
+  const ka = await client(srv.base).html('/apply?state=Karnataka');
+  assert.match(page + ka, /Mangaluru \(Dakshina Kannada\)/);
+  assert.doesNotMatch(page + ka, /value="n:Dakshina Kannada"/);
+  const nashik = db.prepare("SELECT id FROM districts WHERE name = 'Nashik' AND state = 'Maharashtra'").get().id;
   const visitor = client(srv.base);
   await visitor.get('/apply');
   const base_ = { name: 'Test Person', phone: '90000 55555', city: 'Nashik', occupation: 'Student', password: 'longpassword1', password2: 'longpassword1', adult: 'on', consent: 'on' };
-  let r = await visitor.post('/apply', { ...base_, email: 'nostate@example.com', district: 'n:Nashik' }, { from: '/apply' });
+  let r = await visitor.post('/apply', { ...base_, email: 'nostate@example.com', district: `t:${nashik}` }, { from: '/apply' });
   assert.equal(r.status, 400, 'a state is required');
-  r = await visitor.post('/apply', { ...base_, email: 'wrongstate@example.com', state: 'Kerala', district: 'n:Nashik' }, { from: '/apply' });
+  r = await visitor.post('/apply', { ...base_, email: 'wrongstate@example.com', state: 'Kerala', district: `t:${nashik}` }, { from: '/apply' });
   assert.equal(r.status, 400, 'the district must belong to the state');
+  r = await visitor.post('/apply', { ...base_, email: 'covered@example.com', state: 'Karnataka', district: 'n:Dakshina Kannada' }, { from: '/apply' });
+  assert.equal(r.status, 400, 'a covered district is picked through its territory');
   r = await visitor.post('/apply', { ...base_, email: 'typed@example.com', state: 'Goa', district: 'other', district_other: '' }, { from: '/apply' });
   assert.equal(r.status, 400, 'a typed district needs a name');
-  r = await visitor.post('/apply', { ...base_, email: 'nashik@example.com', state: 'Maharashtra', district: 'n:Nashik' }, { from: '/apply' });
+  r = await visitor.post('/apply', { ...base_, email: 'nashik@example.com', state: 'Maharashtra', district: `t:${nashik}` }, { from: '/apply' });
   assert.equal(r.status, 302);
-  const u = db.prepare('SELECT * FROM users WHERE email = ?').get('nashik@example.com');
+  assert.equal(db.prepare('SELECT preferred_district_id p FROM users WHERE email = ?').get('nashik@example.com').p, nashik);
+  const visitor2 = client(srv.base);
+  await visitor2.get('/apply');
+  r = await visitor2.post('/apply', { ...base_, email: 'navapur@example.com', state: 'Maharashtra', district: 'other', district_other: 'Navapur' }, { from: '/apply' });
+  assert.equal(r.status, 302);
+  const u = db.prepare('SELECT * FROM users WHERE email = ?').get('navapur@example.com');
   assert.equal(u.pref_state, 'Maharashtra');
-  assert.equal(u.pref_district, 'Nashik');
-  assert.equal(u.preferred_district_id, null, 'Nashik is not a VINC territory yet');
-  // The admin sees it and can make it a territory in one click.
+  assert.equal(u.pref_district, 'Navapur');
+  assert.equal(u.preferred_district_id, null, 'Navapur is not a VINC territory');
+  // The admin sees it and can make it a territory in one click, once the tier has room.
   const detail = await admin.html(`/admin/partners/${u.id}`);
-  assert.match(detail, /Nashik, Maharashtra/);
+  assert.match(detail, /Navapur, Maharashtra/);
   assert.match(detail, /Add it as a territory/);
-  r = await admin.post('/admin/districts', { name: 'Nashik', state: 'Maharashtra', tier: '2', back: `/admin/partners/${u.id}` }, { from: `/admin/partners/${u.id}` });
+  const S = require('../src/settings');
+  const limit = S.get('tier4_cities');
+  S.set('tier4_cities', limit + 1);
+  r = await admin.post('/admin/districts', { name: 'Navapur', state: 'Maharashtra', tier: '4', back: `/admin/partners/${u.id}` }, { from: `/admin/partners/${u.id}` });
+  S.set('tier4_cities', limit);
   assert.equal(r.headers.get('location'), `/admin/partners/${u.id}`);
-  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Nashik' AND state = 'Maharashtra'").get().tier, 2);
-  db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
-  db.prepare("DELETE FROM districts WHERE name = 'Nashik'").run();
+  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Navapur' AND state = 'Maharashtra'").get().tier, 4);
+  db.prepare("DELETE FROM users WHERE email IN ('navapur@example.com', 'nashik@example.com')").run();
+  db.prepare("DELETE FROM districts WHERE name = 'Navapur'").run();
 });
 
 test('someone applies and waits for approval', async () => {
@@ -245,27 +262,65 @@ test('a city holds as many partners as its tier allows, and each keeps their own
   db.prepare('DELETE FROM users WHERE id IN (?, ?, ?)').run(ravi, meena, extra);
 });
 
+test('every district of India is in exactly one territory', () => {
+  const IN = require('../src/india');
+  const rows = P.territories();
+  const count = (t) => rows.filter((d) => d.tier === t && d.active).length;
+  assert.deepEqual([1, 2, 3, 4].map(count), [8, 98, 250, 440]);
+  const seen = new Map();
+  for (const d of rows) for (const c of d.covers) {
+    const k = `${d.state}::${c}`;
+    assert.ok(!seen.has(k), `${c} is covered by ${seen.get(k)} and ${d.name}`);
+    seen.set(k, d.name);
+  }
+  for (const st of IN.STATE_NAMES) for (const dist of IN.districtsOf(st)) assert.ok(seen.has(`${st}::${dist}`), `${dist}, ${st} has no territory`);
+  assert.deepEqual(rows.find((d) => d.name === 'Delhi').covers.length, 11);
+  assert.equal(rows.find((d) => d.name === 'Navi Mumbai').area, 'in Thane district');
+});
+
+test('the territory map merges into an older list without duplicates', () => {
+  // An install from before the full map: Mangaluru under its old name, in the wrong tier.
+  const m = db.prepare("SELECT * FROM districts WHERE name = 'Mangaluru' AND state = 'Karnataka'").get();
+  db.prepare("UPDATE districts SET name = 'Dakshina Kannada (Mangaluru)', tier = 4, covers = NULL WHERE id = ?").run(m.id);
+  const before = db.prepare('SELECT COUNT(*) c FROM districts').get().c;
+  const res = db.applyTerritoryMap();
+  assert.equal(res.added, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM districts').get().c, before);
+  const after = db.prepare('SELECT * FROM districts WHERE id = ?').get(m.id);
+  assert.equal(after.name, 'Mangaluru');
+  assert.equal(after.tier, 2);
+  assert.equal(after.covers, '["Dakshina Kannada"]');
+});
+
 test('each tier has a city limit', async () => {
   const S = require('../src/settings');
-  const before = S.get('tier1_cities');
-  const have = db.prepare('SELECT COUNT(*) c FROM districts WHERE tier = 1 AND active = 1').get().c;
-  assert.equal(have, 8, 'the 8 Tier 1 cities are seeded');
+  const limits = [1, 2, 3].map((t) => S.get(`tier${t}_cities`));
   assert.equal(P.capacity().maxSeats, 8 * 5 + 98 * 3 + 250 * 2 + 440 * 1);
-  let r = await admin.post('/admin/districts', { name: 'Surat', state: 'Gujarat', tier: '1' }, { from: '/admin/districts' });
+  let r = await admin.post('/admin/districts', { name: 'Testpur', state: 'Gujarat', tier: '1' }, { from: '/admin/districts' });
   assert.equal(r.status, 302);
-  assert.equal(db.prepare("SELECT 1 FROM districts WHERE name = 'Surat'").get(), undefined, 'a 9th Tier 1 city is refused');
-  r = await admin.post('/admin/districts', { bulk: 'Surat, Gujarat, 2\nVadodara, Gujarat\nnonsense', tier: '3' }, { from: '/admin/districts' });
-  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Surat'").get().tier, 2);
-  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Vadodara'").get().tier, 3, 'a line with no tier uses the default');
-  const surat = db.prepare("SELECT id FROM districts WHERE name = 'Surat'").get().id;
-  await admin.post(`/admin/districts/${surat}`, { name: 'Surat', state: 'Gujarat', tier: '1', active: 'on' }, { from: '/admin/districts' });
-  assert.equal(db.prepare('SELECT tier FROM districts WHERE id = ?').get(surat).tier, 2, 'moving a city into a full tier is refused');
-  S.set('tier1_cities', 9);
-  await admin.post(`/admin/districts/${surat}`, { name: 'Surat', state: 'Gujarat', tier: '1', active: 'on' }, { from: '/admin/districts' });
-  assert.equal(db.prepare('SELECT tier FROM districts WHERE id = ?').get(surat).tier, 1, 'raising the limit makes room');
-  S.set('tier1_cities', before);
-  db.prepare("DELETE FROM districts WHERE name IN ('Surat', 'Vadodara')").run();
-  assert.match(await client(srv.base).html('/'), /1,274 seats across 796 cities/);
+  assert.equal(db.prepare("SELECT 1 FROM districts WHERE name = 'Testpur'").get(), undefined, 'a 9th Tier 1 city is refused');
+  await admin.post('/admin/districts', { bulk: 'Testpur, Gujarat, 2\nTestganj, Gujarat\nnonsense', tier: '3' }, { from: '/admin/districts' });
+  assert.equal(db.prepare("SELECT 1 FROM districts WHERE name IN ('Testpur', 'Testganj')").get(), undefined, 'full tiers take no more cities');
+  S.set('tier2_cities', limits[1] + 1);
+  S.set('tier3_cities', limits[2] + 1);
+  await admin.post('/admin/districts', { bulk: 'Testpur, Gujarat, 2\nTestganj, Gujarat\nnonsense', tier: '3' }, { from: '/admin/districts' });
+  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Testpur'").get().tier, 2);
+  assert.equal(db.prepare("SELECT tier FROM districts WHERE name = 'Testganj'").get().tier, 3, 'a line with no tier uses the default');
+  const id = db.prepare("SELECT id FROM districts WHERE name = 'Testpur'").get().id;
+  await admin.post(`/admin/districts/${id}`, { name: 'Testpur', state: 'Gujarat', tier: '1', active: 'on' }, { from: '/admin/districts' });
+  assert.equal(db.prepare('SELECT tier FROM districts WHERE id = ?').get(id).tier, 2, 'moving a city into a full tier is refused');
+  S.set('tier1_cities', limits[0] + 1);
+  await admin.post(`/admin/districts/${id}`, { name: 'Testpur', state: 'Gujarat', tier: '1', active: 'on' }, { from: '/admin/districts' });
+  assert.equal(db.prepare('SELECT tier FROM districts WHERE id = ?').get(id).tier, 1, 'raising the limit makes room');
+  [1, 2, 3].forEach((t, i) => S.set(`tier${t}_cities`, limits[i]));
+  db.prepare("DELETE FROM districts WHERE name IN ('Testpur', 'Testganj')").run();
+  const home = await client(srv.base).html('/');
+  assert.match(home, /1,274 seats across 796 cities/);
+  assert.match(home, /Find your city/);
+  assert.match(home, /Navi Mumbai/);
+  const list = await admin.html('/admin/districts?q=dakshina');
+  assert.match(list, /Mangaluru/);
+  assert.match(list, /1 of 796 territories/);
 });
 
 test('the admin rejects a visit and its points are voided', async () => {

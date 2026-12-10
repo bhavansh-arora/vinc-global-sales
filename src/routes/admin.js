@@ -693,8 +693,19 @@ router.get('/districts', (req, res) => {
       (SELECT COUNT(*) FROM users a WHERE a.preferred_district_id = d.id AND a.status = 'applied') AS applicants
     FROM districts d`).all().map((r) => [r.id, r]));
   const tierF = P.TIERS.includes(U.int(req.query.tier, 0)) ? U.int(req.query.tier, 0) : 0;
-  const rows = P.territories().map((d) => ({ ...d, ...extra[d.id] })).filter((d) => !tierF || d.tier === tierF);
-  res.render('admin/districts', { title: 'Territories', rows, cap: P.capacity(), tierF, tiers: P.TIERS, tierLabels: P.TIER_LABELS, states: require('../india').STATE_NAMES });
+  const all = P.territories();
+  const stateF = all.some((d) => d.state === req.query.state) ? req.query.state : '';
+  const q = U.nameKey(U.str(req.query.q, 60));
+  const hit = (d) => !q || [d.name, d.state, ...d.covers, d.notes || ''].some((x) => U.nameKey(x).includes(q));
+  let rows = all.map((d) => ({ ...d, ...extra[d.id] })).filter((d) => (!tierF || d.tier === tierF) && (!stateF || d.state === stateF) && hit(d));
+  // With no filter, list only the territories in use: all of them, each with its edit form, make a very long page.
+  const inUseOnly = !tierF && !stateF && !q && req.query.all !== '1';
+  if (inUseOnly) rows = rows.filter((d) => d.filled || d.schools || d.applicants || !d.active);
+  const stateList = [...new Set(all.map((d) => d.state))].sort();
+  res.render('admin/districts', {
+    title: 'Territories', rows, cap: P.capacity(), tierF, stateF, inUseOnly, req_all: req.query.all === '1', q: U.str(req.query.q, 60), stateList, total: all.length,
+    tiers: P.TIERS, tierLabels: P.TIER_LABELS, states: require('../india').STATE_NAMES,
+  });
 });
 
 /** Active cities already in a tier, not counting one territory (when editing it). */
@@ -747,7 +758,7 @@ router.post('/districts', (req, res) => {
 router.post('/districts/:id', (req, res) => {
   const d = db.prepare('SELECT * FROM districts WHERE id = ?').get(U.int(req.params.id));
   if (!d) return res.redirect('/admin/districts');
-  const back = `/admin/districts${P.TIERS.includes(U.int(req.body.tierF, 0)) ? `?tier=${U.int(req.body.tierF, 0)}` : ''}`;
+  const back = `/admin/districts${P.TIERS.includes(U.int(req.body.tierF, 0)) ? `?tier=${U.int(req.body.tierF, 0)}` : ''}#d${d.id}`;
   if (req.body.action === 'free') {
     const holders = db.prepare('SELECT user_id FROM seats WHERE district_id = ?').all(d.id);
     db.tx(() => { for (const h of holders) P.leaveSeat(h.user_id, d.id); });
@@ -762,7 +773,13 @@ router.post('/districts/:id', (req, res) => {
   const filled = db.prepare('SELECT COUNT(*) c FROM seats WHERE district_id = ?').get(d.id).c;
   if (filled > P.seatsPerCity(tier)) { bad(req, `${d.name} has ${filled} partners, but a ${P.TIER_LABELS[tier]} city has ${P.seatsPerCity(tier)} seat${P.seatsPerCity(tier) === 1 ? '' : 's'}. Move partners out first.`); return res.redirect(back); }
   try {
-    db.prepare('UPDATE districts SET name = ?, state = ?, tier = ?, notes = ?, active = ? WHERE id = ?').run(name, U.str(req.body.state, 60) || d.state, tier, U.str(req.body.notes, 300) || null, active, d.id);
+    // Districts it covers, one per comma. Just its own name means "the district of the same name".
+    let covers = d.covers;
+    if (req.body.covers !== undefined) {
+      const list = [...new Set(U.str(req.body.covers, 1500).split(',').map((x) => x.trim().slice(0, 80)).filter(Boolean))];
+      covers = list.length === 1 && list[0] === name ? null : JSON.stringify(list);
+    }
+    db.prepare('UPDATE districts SET name = ?, state = ?, tier = ?, notes = ?, covers = ?, active = ? WHERE id = ?').run(name, U.str(req.body.state, 60) || d.state, tier, U.str(req.body.notes, 300) || null, covers, active, d.id);
   } catch { bad(req, `Another territory is already called ${name}.`); return res.redirect(back); }
   log(req, 'district.edited', 'district', d.id, `tier ${tier}`);
   ok(req, `${name} saved.`);

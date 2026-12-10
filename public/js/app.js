@@ -145,6 +145,38 @@
     run();
   }
 
+  /* Find your city (landing): filter every territory by name, district or state */
+  const finder = $('[data-city-finder]');
+  if (finder) {
+    const input = $('[data-city-search]', finder);
+    const result = $('[data-city-result]', finder);
+    const tiers = $$('[data-cf-tier]', finder);
+    const items = $$('li[data-k]', finder);
+    const key = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    items.forEach((li) => { li._k = ` ${key(li.getAttribute('data-k'))}`; });
+    let t;
+    const run = () => {
+      const q = key(input.value);
+      let n = 0;
+      items.forEach((li) => {
+        const on = !q || li._k.includes(` ${q}`) || (q.length > 3 && li._k.includes(q));
+        li.toggleAttribute('data-cf-hide', !on);
+        li.classList.toggle('hit', !!q && on);
+        if (on) n++;
+      });
+      $$('[data-cf-state]', finder).forEach((s) => s.toggleAttribute('data-cf-hide', !!q && !$('li:not([data-cf-hide])', s)));
+      tiers.forEach((d) => {
+        const any = !!$('li:not([data-cf-hide])', d);
+        d.toggleAttribute('data-cf-hide', !!q && !any);
+        if (q) d.open = any; else if (d._auto) d.open = false;
+        d._auto = !!q;
+      });
+      result.hidden = !q;
+      result.textContent = !q ? '' : n ? `${n} match${n === 1 ? '' : 'es'}` : 'No match. You can still apply: pick "My district isn\'t listed" on the form.';
+    };
+    input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 120); });
+  }
+
   /* Chart tooltips: hover or keyboard focus on a bar shows its label and value */
   const tip = $('#tip');
   if (tip) {

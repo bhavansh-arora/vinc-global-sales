@@ -382,6 +382,57 @@ if (!districtsHadTier && db.prepare('SELECT 1 FROM districts LIMIT 1').get()) db
   for (const [n, st] of [['Ahmedabad', 'Gujarat'], ['Chennai', 'Tamil Nadu'], ['Delhi', 'Delhi'], ['Hyderabad', 'Telangana'], ['Kolkata', 'West Bengal'], ['Mumbai', 'Maharashtra'], ['Pune', 'Maharashtra']]) addMetro.run(n, st);
 })();
 
+// Which districts of india.js a territory stands for (JSON list). Empty for a city inside a district that is
+// its own territory; null for a territory that is just the district of the same name.
+const districtsHadCovers = db.prepare('PRAGMA table_info(districts)').all().some((c) => c.name === 'covers');
+addColumn('districts', 'covers', 'TEXT');
+
+/**
+ * Bring the districts table in line with src/territory-map.js: every district of India in one of four tiers.
+ * Territories already there are matched by name (or by an earlier name such as "Dakshina Kannada (Mangaluru)")
+ * and keep their partners, schools and on/off switch. A tier is never lowered below the partners a city holds.
+ * Territories the admin added that the map doesn't know are left as they are.
+ */
+db.applyTerritoryMap = () => {
+  const MAP = require('./territory-map');
+  const k = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+  const seatsFor = (tier) => {
+    const v = db.prepare('SELECT value FROM settings WHERE key = ?').get(`tier${tier}_seats`);
+    return v ? Math.max(1, Math.round(Number(v.value)) || 1) : { 1: 5, 2: 3, 3: 2, 4: 1 }[tier];
+  };
+  const rows = db.prepare('SELECT d.*, (SELECT COUNT(*) FROM seats s WHERE s.district_id = d.id) AS filled FROM districts d').all();
+  const used = new Set();
+  const find = (name, state, covers) => {
+    const same = rows.filter((r) => !used.has(r.id) && r.state === state);
+    const covered = covers || [name];
+    return same.find((r) => k(r.name) === k(name))
+      // "Dakshina Kannada (Mangaluru)" → Mangaluru, which covers Dakshina Kannada
+      || same.find((r) => { const m = /^(.*?)\s*\((.*)\)\s*$/.exec(r.name); return m && k(m[2]) === k(name) && covered.some((c) => k(c) === k(m[1])); })
+      // a territory the admin added under the district's own name ("Dakshina Kannada")
+      || (covered.length === 1 ? same.find((r) => k(r.name) === k(covered[0])) : null);
+  };
+  const ins = db.prepare('INSERT INTO districts (name, state, tier, covers, notes) VALUES (?, ?, ?, ?, ?)');
+  const upd = db.prepare('UPDATE districts SET name = ?, tier = ?, covers = ?, notes = COALESCE(notes, ?) WHERE id = ?');
+  const nameFree = (name, state, id) => !db.prepare('SELECT 1 FROM districts WHERE name = ? AND state = ? AND id != ?').get(name, state, id);
+  let added = 0;
+  let kept = 0;
+  db.transaction(() => {
+    for (const [name, state, tier, covers, note] of MAP) {
+      const cov = covers ? JSON.stringify(covers) : null;
+      const r = find(name, state, covers);
+      if (!r) { ins.run(name, state, tier, cov, note || null); added++; continue; }
+      used.add(r.id);
+      const t = r.filled > seatsFor(tier) ? r.tier : tier;
+      if (t !== tier) kept++;
+      upd.run(nameFree(name, state, r.id) ? name : r.name, t, cov, note || null, r.id);
+    }
+  })();
+  return { added, kept };
+};
+
+// Installs from before the full map had a handful of starter cities: add the rest of India.
+if (!districtsHadCovers && db.prepare('SELECT 1 FROM districts LIMIT 1').get()) db.applyTerritoryMap();
+
 /** Run fn inside one transaction. */
 db.tx = (fn) => db.transaction(fn)();
 
