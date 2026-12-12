@@ -28,5 +28,10 @@
     <% if (!deals.length) { %><p class="empty">No deals yet.</p><% } %>
     <ul class="rows"><% deals.forEach(function (d) { %><li><div><b><%= d.product %></b><p class="muted small"><%= d.amount ? U.inr(d.amount) : `Qty ${d.quantity}` %> · <%= d.partner %> · <%= U.fmtDate(d.created_at) %></p></div><div class="right"><%- statusChip(d.status) %><% if (d.proof_file) { %><a class="btn btn-ghost btn-xs" href="/files/deal/<%= d.id %>" target="_blank" rel="noopener">Proof</a><% } %></div></li><% }) %></ul>
   </div>
+  <div class="card">
+    <h3>Emails sent from the portal</h3>
+    <% if (!emails.length) { %><p class="empty">None yet.</p><% } %>
+    <ul class="rows"><% emails.forEach(function (e) { %><li><div><b><%= e.subject %></b><p class="muted small">To <%= e.to_email %> · <%= e.partner %> · <%= U.fmtDateTime(e.created_at) %><%= e.error ? ` · ${e.error}` : '' %></p></div><div class="right"><%- statusChip(e.status, { sent: 'Sent', failed: 'Not sent' }) %><% if (e.proposal_file) { %><a class="btn btn-ghost btn-xs" href="/files/proposal/<%= e.id %>" target="_blank" rel="noopener">Proposal</a><% } %></div></li><% }) %></ul>
+  </div>
 </div>
 <%- include('../partials/app-end') %>

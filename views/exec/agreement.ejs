@@ -15,6 +15,8 @@
       <div class="success-burst"><svg class="tick" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><path d="M30 52 l14 14 l27 -30"/></svg></div>
       <h3>Signed on <%= U.fmtDateTime(sig.signed_at) %></h3>
       <p class="muted small">Signed as “<%= sig.typed_name %>” from IP <%= sig.ip %>.</p>
+      <% if (sig.agreement_no) { %><p class="small">Agreement No. <b class="mono"><%= sig.agreement_no %></b></p><% } %>
+      <% if (sig.countersigned_at) { %><p class="chip ok"><span class="dot"></span>Countersigned by VINC<%= sig.countersigned_by ? ` (${sig.countersigned_by})` : '' %></p><% } %>
       <img class="sig-img" src="/files/signature/<%= sig.id %>" alt="Your signature">
       <a class="btn btn-primary" href="/files/signed/<%= sig.id %>"><%- icon('download') %>Download signed copy</a>
     </div>
@@ -25,6 +27,15 @@
       <% if (error) { %><p class="notice bad"><%= error %></p><% } %>
       <ol class="small muted sign-steps"><li>Read the whole agreement on the left.</li><li>Type your full name: <b><%= user.name %></b></li><li>Draw your signature with your finger or mouse.</li></ol>
       <label class="field"><span>Full name</span><input class="input" name="typed_name" autocomplete="name" required placeholder="<%= user.name %>"></label>
+      <% if (form && form.blanks) { %>
+      <p class="muted small sign-fill-note">These details are filled into the blanks of the agreement, with your VINC ID, email, mobile and city seat<%= form.seat ? ` (${form.seat})` : '' %> from your account.</p>
+      <% if (form.asks.address) { %><label class="field"><span>Postal address <span class="hint">with PIN code</span></span><textarea class="input" name="address" rows="2" maxlength="200" required autocomplete="street-address"><%= form.values.address %></textarea></label><% } %>
+      <div class="grid grid-2 sign-pair">
+        <% if (form.asks.dob) { %><label class="field"><span>Date of birth</span><input class="input" type="date" name="dob" value="<%= form.values.dob %>" required max="<%= new Date(Date.now() - 18 * 365.25 * 864e5).toISOString().slice(0, 10) %>"></label><% } %>
+        <% if (form.asks.pan) { %><label class="field"><span>PAN</span><% if (form.panOnFile) { %><input class="input mono" value="<%= form.panOnFile %>" disabled><span class="hint">From your KYC</span><% } else { %><input class="input mono" name="pan" value="<%= form.values.pan %>" required maxlength="10" pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" placeholder="ABCDE1234F" autocapitalize="characters"><% } %></label><% } %>
+      </div>
+      <% if (form.asks.place) { %><label class="field"><span>Place of signing</span><input class="input" name="place" value="<%= form.values.place %>" required maxlength="60"></label><% } %>
+      <% } %>
       <div class="field">
         <span>Signature</span>
         <div class="sigpad"><canvas width="600" height="220" data-sigpad aria-label="Draw your signature here"></canvas><span class="sigpad-hint" data-sig-hint>Sign here</span></div>
@@ -33,14 +44,14 @@
       </div>
       <label class="check"><input type="checkbox" name="agree" required> I have read this agreement in full and I agree to sign it electronically.</label>
       <button class="btn btn-primary" type="submit" style="margin-top:14px;width:100%"><%- icon('pen') %>Sign agreement</button>
-      <p class="muted small" style="margin-top:10px">Your name, time, IP address and the document's fingerprint are recorded with your signature. Both you and VINC get the signed copy.</p>
+      <p class="muted small" style="margin-top:10px">Your name, time, IP address and the document's fingerprint are recorded with your signature. <% if (form && form.blanks) { %>VINC countersigns automatically as soon as you sign, and the signed copy is emailed to you.<% } else { %>Both you and VINC get the signed copy.<% } %></p>
     </form>
     <% } %>
     <% if (history.length) { %>
     <div class="card">
       <h3>Signed versions</h3>
       <ul class="rows">
-        <% history.forEach(function (h) { %><li><div><b><%= h.title %></b><p class="muted small">v<%= h.version %> · <%= U.fmtDate(h.signed_at) %></p></div><a class="btn btn-ghost btn-xs" href="/files/signed/<%= h.id %>"><%- icon('download') %>PDF</a></li><% }) %>
+        <% history.forEach(function (h) { %><li><div><b><%= h.title %></b><p class="muted small">v<%= h.version %> · <%= U.fmtDate(h.signed_at) %><%= h.agreement_no ? ` · ${h.agreement_no}` : '' %><%= h.countersigned_at ? ' · countersigned' : '' %></p></div><a class="btn btn-ghost btn-xs" href="/files/signed/<%= h.id %>"><%- icon('download') %>PDF</a></li><% }) %>
       </ul>
     </div>
     <% } %>

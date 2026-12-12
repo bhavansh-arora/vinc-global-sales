@@ -10,6 +10,8 @@ const session = require('./src/session');
 const web = require('./src/web');
 
 seedBase();
+// The Venture Partner Agreement that ships with the portal: added once, with its blanks mapped.
+const shippedAgreement = require('./src/agreement').installShipped().catch((err) => console.error('[agreement] install failed:', err.message));
 
 const app = express();
 app.disable('x-powered-by');
@@ -95,4 +97,5 @@ if (require.main === module) {
   app.listen(config.port, config.host, () => console.log(`VINC Sales Partner Portal on http://${config.host}:${config.port}`));
 }
 
+app.ready = shippedAgreement;
 module.exports = app;

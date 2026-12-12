@@ -382,6 +382,63 @@ if (!districtsHadTier && db.prepare('SELECT 1 FROM districts LIMIT 1').get()) db
   for (const [n, st] of [['Ahmedabad', 'Gujarat'], ['Chennai', 'Tamil Nadu'], ['Delhi', 'Delhi'], ['Hyderabad', 'Telangana'], ['Kolkata', 'West Bengal'], ['Mumbai', 'Maharashtra'], ['Pune', 'Maharashtra']]) addMetro.run(n, st);
 })();
 
+// Document vault: reference material the admin publishes for partners (brochures, proposals, policies).
+// sendable = partners may attach it when they email a school.
+db.exec(`
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT,
+  category TEXT,
+  file TEXT,
+  file_name TEXT,
+  size INTEGER,
+  url TEXT,
+  sendable INTEGER NOT NULL DEFAULT 0,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS document_views (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  first_at TEXT NOT NULL,
+  last_at TEXT NOT NULL,
+  opens INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (user_id, document_id)
+);
+-- Emails partners send to schools from the portal (through the VINC mailbox).
+CREATE TABLE IF NOT EXISTS school_emails (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  school_id INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  to_email TEXT NOT NULL,
+  to_name TEXT,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  attachments TEXT,
+  proposal_file TEXT,
+  status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent','failed')),
+  error TEXT,
+  message_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS school_emails_school ON school_emails(school_id);
+CREATE INDEX IF NOT EXISTS school_emails_user ON school_emails(user_id, created_at);
+`);
+// Partner details the Venture Partner Agreement asks for.
+addColumn('users', 'address', 'TEXT');
+addColumn('users', 'dob', 'TEXT');
+// A signed agreement: the values filled into its blanks, its number, and VINC's countersignature.
+addColumn('signatures', 'agreement_no', 'TEXT');
+addColumn('signatures', 'fields', 'TEXT');
+addColumn('signatures', 'countersigned_at', 'TEXT');
+addColumn('signatures', 'countersigned_by', 'TEXT');
+// Where an agreement's blanks are (found when it is uploaded), so they can be filled in at signing.
+addColumn('agreements', 'blanks', 'TEXT');
+
 // Which districts of india.js a territory stands for (JSON list). Empty for a city inside a district that is
 // its own territory; null for a territory that is just the district of the same name.
 const districtsHadCovers = db.prepare('PRAGMA table_info(districts)').all().some((c) => c.name === 'covers');

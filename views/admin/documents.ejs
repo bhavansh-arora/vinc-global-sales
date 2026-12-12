@@ -1,0 +1,61 @@
+<%- include('../partials/app-start', { title, subtitle: 'Brochures, proposals, price lists and guides that partners read and use' }) %>
+<% const published = docs.filter(function (d) { return d.active; }).length; %>
+<div class="filters"><p class="muted small" style="margin:0"><%= published %> published · <%= docs.length - published %> hidden · <%= partners %> partner<%= partners === 1 ? '' : 's' %> in training or active</p>
+  <a class="btn btn-primary btn-sm" href="#add"><%- icon('upload') %>Add a document</a></div>
+
+<div class="two-col wide-left">
+  <div class="table-wrap"><table class="t doc-table">
+    <thead><tr><th>Document</th><th>Type</th><th>Read by</th><th></th></tr></thead>
+    <tbody>
+      <% if (!docs.length) { %><tr><td colspan="4" class="muted">Nothing here yet. Add your first brochure or proposal on the right.</td></tr><% } %>
+      <% docs.forEach(function (d) { const pct = partners ? Math.round(d.readers / partners * 100) : 0; const k = kindOf(d); %>
+      <tr class="<%= d.active ? '' : 'void-row' %>">
+        <td>
+          <b><%= d.title %></b>
+          <div class="muted small"><%= d.category || 'Uncategorised' %><%= d.active ? '' : ' · hidden' %></div>
+          <div class="btn-row" style="margin-top:6px;gap:6px">
+            <% if (d.pinned) { %><span class="chip warn">Start here</span><% } %>
+            <% if (d.sendable) { %><span class="chip teal"><%- icon('mail') %>Sendable to schools</span><% } %>
+          </div>
+        </td>
+        <td class="small nowrap"><span class="chip"><%= k %></span><div class="muted"><%= sizeLabel(d.size) %></div></td>
+        <td style="min-width:130px"><div class="meter"><i style="--p:<%= pct %>%;--c:var(--teal)"></i></div><a class="small muted" href="/admin/documents/<%= d.id %>/readers"><%= d.readers %> of <%= partners %> opened</a></td>
+        <td class="row-actions">
+          <a class="btn btn-soft btn-xs" href="<%= d.file ? `/files/doc/${d.id}` : d.url %>" target="_blank" rel="noopener">Open</a>
+          <a class="btn btn-soft btn-xs" href="/admin/documents?edit=<%= d.id %>#edit">Edit</a>
+          <form method="post" action="/admin/documents/<%= d.id %>"><%- csrfField() %><input type="hidden" name="action" value="toggle"><button class="btn btn-soft btn-xs" type="submit"><%= d.active ? 'Hide' : 'Publish' %></button></form>
+        </td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table></div>
+
+  <div class="stack">
+    <% const f = edit || { active: 1 }; %>
+    <form class="card" id="<%= edit ? 'edit' : 'add' %>" method="post" action="/admin/documents<%= edit ? `/${edit.id}` : '' %>" enctype="multipart/form-data">
+      <%- csrfField() %>
+      <h3><%= edit ? `Edit: ${edit.title}` : 'Add a document' %></h3>
+      <label class="field"><span>Title</span><input class="input" name="title" required maxlength="140" value="<%= f.title || '' %>" placeholder="Kaushal Bodh LMS: school proposal"></label>
+      <label class="field"><span>Category</span><input class="input" name="category" list="doc-cats" maxlength="60" value="<%= f.category || '' %>" placeholder="Proposals"></label>
+      <datalist id="doc-cats"><% cats.forEach(function (c) { %><option value="<%= c %>"><% }) %></datalist>
+      <label class="field"><span>What it is for <span class="hint">optional</span></span><textarea class="input" name="description" rows="3" maxlength="1000" placeholder="When to use it, who to share it with…"><%= f.description || '' %></textarea></label>
+      <label class="field"><span>File <span class="hint"><%= edit && edit.file ? `current: ${edit.file_name || 'uploaded file'} · choose another to replace it` : 'PDF, PPTX, DOCX, XLSX, images or MP4 · up to 200 MB' %></span></span><input class="input" type="file" name="file" accept=".pdf,.pptx,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.mp4,.webm"></label>
+      <label class="field"><span>Or a link <span class="hint">optional · https://, e.g. a Google Drive or YouTube link</span></span><input class="input" name="url" maxlength="500" value="<%= f.url || '' %>" placeholder="https://"></label>
+      <% if (edit && edit.file && edit.url) { %><label class="check"><input type="checkbox" name="remove_file"> Remove the uploaded file and use the link only</label><% } %>
+      <label class="check"><input type="checkbox" name="sendable"<%= f.sendable ? ' checked' : '' %>> Partners can email it to schools <span class="hint">PDFs are joined into one proposal with a cover page for the school</span></label>
+      <label class="check"><input type="checkbox" name="pinned"<%= f.pinned ? ' checked' : '' %>> Show under “Start here”</label>
+      <label class="check"><input type="checkbox" name="active"<%= f.active ? ' checked' : '' %>> Published</label>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn btn-primary" type="submit"><%= edit ? 'Save' : 'Add document' %></button>
+        <% if (edit) { %><a class="btn btn-soft" href="/admin/documents">Cancel</a><% } %>
+      </div>
+    </form>
+    <% if (edit) { %>
+    <form class="card" method="post" action="/admin/documents/<%= edit.id %>"><%- csrfField() %><input type="hidden" name="action" value="delete">
+      <p class="small muted" style="margin-top:0">Deleting removes it from the vault for everyone. Emails already sent are not affected.</p>
+      <button class="btn btn-danger btn-sm" type="submit" data-confirm="Delete <%= edit.title %>?">Delete document</button>
+    </form>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/app-end') %>

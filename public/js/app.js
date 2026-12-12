@@ -177,6 +177,20 @@
     input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 120); });
   }
 
+  /* Document vault search (partner) */
+  const docSearch = $('[data-doc-search]');
+  if (docSearch) {
+    const cards = $$('[data-doc]');
+    const groups = $$('[data-doc-group]');
+    const empty = $('[data-doc-empty]');
+    docSearch.addEventListener('input', () => {
+      const q = docSearch.value.trim().toLowerCase();
+      cards.forEach((c) => c.toggleAttribute('data-doc-hide', !!q && !c.getAttribute('data-doc').includes(q)));
+      groups.forEach((g) => g.toggleAttribute('data-doc-hide', !$('[data-doc]:not([data-doc-hide])', g)));
+      if (empty) empty.hidden = !q || cards.some((c) => !c.hasAttribute('data-doc-hide'));
+    });
+  }
+
   /* Chart tooltips: hover or keyboard focus on a bar shows its label and value */
   const tip = $('#tip');
   if (tip) {

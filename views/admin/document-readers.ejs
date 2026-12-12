@@ -1,0 +1,16 @@
+<%- include('../partials/app-start', { title, subtitle: `Who has opened it · ${d.category || 'Uncategorised'}` }) %>
+<% const opened = rows.filter(function (r) { return r.first_at; }).length; %>
+<div class="filters"><p class="muted small" style="margin:0"><%= opened %> of <%= rows.length %> partners have opened it</p><a class="btn btn-soft btn-sm" href="/admin/documents">Back to the vault</a></div>
+<div class="table-wrap"><table class="t">
+  <thead><tr><th>Partner</th><th>First opened</th><th>Last opened</th><th class="num">Opens</th></tr></thead>
+  <tbody>
+    <% if (!rows.length) { %><tr><td colspan="4" class="muted">No partners in training or active yet.</td></tr><% } %>
+    <% rows.forEach(function (r) { %><tr>
+      <td><a href="/admin/partners/<%= r.id %>"><b><%= r.name %></b></a> <span class="muted small mono"><%= r.vinc_id || '' %></span></td>
+      <td class="small"><%= r.first_at ? U.fmtDateTime(r.first_at) : 'Not yet' %></td>
+      <td class="small"><%= r.last_at ? U.fmtDateTime(r.last_at) : '' %></td>
+      <td class="num"><%= r.opens || 0 %></td>
+    </tr><% }) %>
+  </tbody>
+</table></div>
+<%- include('../partials/app-end') %>

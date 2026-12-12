@@ -8,7 +8,7 @@
     nav = [
       ['', [['/admin', 'Dashboard', 'chart'], ['/admin/activity', 'Activity', 'activity'], ['/admin/partners', 'Partners', 'users', badges.applications], ['/admin/schools', 'Schools', 'school']]],
       ['Queues', [['/admin/deals', 'Deals', 'deal', badges.deals], ['/admin/payouts', 'Payouts', 'rupee', badges.payouts], ['/admin/kyc', 'KYC', 'shield', badges.kyc], ['/admin/exits', 'Exits', 'door', badges.exits]]],
-      ['Programme', [['/admin/training', 'Training vault', 'book'], ['/admin/agreements', 'Agreements', 'pen'], ['/admin/districts', 'Territories', 'map'], ['/admin/points', 'Products & points', 'box'], ['/admin/announcements', 'Announcements', 'megaphone'], ['/admin/settings', 'Settings', 'settings'], ['/admin/audit', 'Audit log', 'list']]],
+      ['Programme', [['/admin/training', 'Training vault', 'book'], ['/admin/documents', 'Document vault', 'folder'], ['/admin/agreements', 'Agreements', 'pen'], ['/admin/districts', 'Territories', 'map'], ['/admin/points', 'Products & points', 'box'], ['/admin/announcements', 'Announcements', 'megaphone'], ['/admin/settings', 'Settings', 'settings'], ['/admin/audit', 'Audit log', 'list']]],
     ];
   } else {
     const st = user.status;
@@ -17,7 +17,7 @@
     else if (st === 'exited') nav = [['', [['/app', 'Home', 'home'], ['/app/wallet', 'Wallet', 'wallet'], ['/app/agreement', 'Agreement', 'pen']]]];
     else nav = [
       ['', [['/app', 'Home', 'home']].concat(working ? [['/app/visits/new', 'Log a visit', 'plus']] : []).concat([['/app/schools', 'My schools', 'school', me.followupsDue], ['/app/visits', 'My visits', 'list']])],
-      ['Grow', [['/app/training', 'Training', 'book'], ['/app/agreement', 'Agreement', 'pen', me.needsSignature ? 1 : 0], ['/app/leaderboard', 'Leaderboard', 'trophy'], ['/app/refer', 'Refer & earn', 'gift']]],
+      ['Grow', [['/app/training', 'Training', 'book'], ['/app/documents', 'Documents', 'folder', me.newDocs || 0], ['/app/agreement', 'Agreement', 'pen', me.needsSignature ? 1 : 0], ['/app/leaderboard', 'Leaderboard', 'trophy'], ['/app/refer', 'Refer & earn', 'gift']]],
       ['Money', [['/app/wallet', 'Wallet', 'wallet'], ['/app/profile', 'Profile & KYC', 'user']]],
     ];
   }

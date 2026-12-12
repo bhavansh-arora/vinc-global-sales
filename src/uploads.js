@@ -12,6 +12,7 @@ const TYPES = {
   pdf: { exts: ['.pdf'], mimes: ['application/pdf'] },
   image: { exts: ['.jpg', '.jpeg', '.png', '.webp'], mimes: ['image/jpeg', 'image/png', 'image/webp'] },
   video: { exts: ['.mp4', '.webm'], mimes: ['video/mp4', 'video/webm'] },
+  sigimage: { exts: ['.jpg', '.jpeg', '.png'], mimes: ['image/jpeg', 'image/png'] },
   office: { exts: ['.pptx', '.docx', '.xlsx'], mimes: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] },
 };
 
@@ -41,6 +42,7 @@ const uploaders = {
   vault: make('vault', ['pdf', 'image', 'video', 'office'], 200),
   kyc: make('kyc', ['pdf', 'image'], 6),
   deal: make('deals', ['pdf', 'image'], 10),
+  company: make('company', ['sigimage'], 2),
 };
 
 /** Middleware chain: parse the upload(s), then check CSRF. fields: [{ name, maxCount }] or a single field name. */

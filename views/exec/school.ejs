@@ -30,6 +30,51 @@
     </div>
   </div>
   <div class="stack">
+    <div class="card email-card" id="email">
+      <h3><%- icon('mail') %>Email a proposal</h3>
+      <% if (!mailReady) { %>
+      <p class="muted small">Email isn't set up on the portal yet. The VINC team is on it.</p>
+      <% } else if (!canWork.ok) { %>
+      <p class="muted small"><%= canWork.reason %></p>
+      <% } else { %>
+      <form method="post" action="/app/schools/<%= s.id %>/email" class="email-form" data-email-form>
+        <%- csrfField() %>
+        <p class="muted small">Sent from <b>info@vinc-global.com</b> in your name. Replies come straight to you.</p>
+        <div class="form-row">
+          <label class="field"><span>To</span><input class="input" type="email" name="to" required value="<%= draft.to %>" placeholder="principal@school.edu.in"></label>
+          <label class="field"><span>Name <span class="hint">optional</span></span><input class="input" name="to_name" maxlength="80" value="<%= draft.toName %>" placeholder="Mrs. Rao"></label>
+        </div>
+        <label class="field"><span>Subject</span><input class="input" name="subject" required maxlength="180" value="<%= draft.subject %>"></label>
+        <label class="field"><span>Message</span><textarea class="input" name="body" rows="9" required maxlength="8000"><%= draft.body %></textarea></label>
+        <fieldset class="field doc-pick">
+          <legend>Attach from the document vault</legend>
+          <% if (!sendDocs.length) { %><p class="muted small">The VINC team hasn't published any proposals to send yet.</p><% } %>
+          <% sendDocs.forEach(function (d, i) { const pdfDoc = /\.pdf$/i.test(d.file); %>
+          <label class="check"><input type="checkbox" name="docs" value="<%= d.id %>"<%= i === 0 ? ' checked' : '' %>> <span><b><%= d.title %></b><% if (d.category) { %> <span class="muted small">· <%= d.category %></span><% } %><% if (!pdfDoc) { %> <span class="muted small">· attached as a separate file</span><% } %></span></label>
+          <% }) %>
+          <p class="hint">PDFs are joined into one proposal, with a cover page made out to <%= s.name %>.</p>
+          <label class="check"><input type="checkbox" name="no_attachment"> Send without attachments</label>
+        </fieldset>
+        <label class="check"><input type="checkbox" name="copy_me" checked> Send me a copy (<%= user.email %>)</label>
+        <div class="btn-row" style="margin-top:12px">
+          <button class="btn btn-amber" type="submit"><%- icon('mail') %>Send email</button>
+          <% if (sendDocs.length) { %><button class="btn btn-soft" type="submit" formaction="/app/schools/<%= s.id %>/proposal-preview" formtarget="_blank" formnovalidate><%- icon('eye') %>Preview proposal</button><% } %>
+        </div>
+      </form>
+      <% } %>
+      <% if (emails.length) { %>
+      <h4 class="email-log-title">Sent from the portal</h4>
+      <ul class="email-log">
+        <% emails.forEach(function (e) { %>
+        <li>
+          <div><b><%= e.subject %></b><span class="muted small"> · to <%= e.to_email %></span></div>
+          <div class="muted small"><%= U.fmtDateTime(e.created_at) %><%= e.user_id !== user.id ? ` · by ${e.by_name}` : '' %><%= e.docs.length ? ` · ${e.docs.map(function (d) { return d.title; }).join(', ')}` : '' %></div>
+          <div class="btn-row" style="gap:6px;margin-top:4px"><%- statusChip(e.status, { sent: 'Sent', failed: 'Not sent' }) %><% if (e.proposal_file) { %><a class="small" href="/files/proposal/<%= e.id %>" target="_blank" rel="noopener">Proposal PDF</a><% } %></div>
+        </li>
+        <% }) %>
+      </ul>
+      <% } %>
+    </div>
     <div class="card" id="deal">
       <h3>Deals</h3>
       <% deals.forEach(function (d) { %>

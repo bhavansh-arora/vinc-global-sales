@@ -9,8 +9,9 @@ process.env.NODE_ENV = 'test';
 process.on('exit', () => fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }));
 
 /** Start the app on a random port. */
-function start() {
+async function start() {
   const app = require('../server');
+  await app.ready;
   return new Promise((resolve) => {
     const server = app.listen(0, '127.0.0.1', () => {
       resolve({ base: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) });

@@ -10,6 +10,7 @@ const P = require('../programme');
 const pdf = require('../pdf');
 const up = require('../uploads');
 const charts = require('../charts');
+const config = require('../config');
 const { requireAdmin, adminBadges, ah } = require('../web');
 const { dropUserSessions } = require('../session');
 
@@ -420,7 +421,8 @@ router.get('/schools/:id', (req, res) => {
   const visits = db.prepare('SELECT v.*, t.label AS type_label, u.name AS partner FROM visits v JOIN visit_types t ON t.key = v.visit_type JOIN users u ON u.id = v.user_id WHERE v.school_id = ? ORDER BY v.visit_date DESC, v.id DESC').all(s.id);
   const deals = db.prepare('SELECT d.*, p.name AS product, u.name AS partner FROM deals d JOIN products p ON p.id = d.product_id JOIN users u ON u.id = d.user_id WHERE d.school_id = ? ORDER BY d.id DESC').all(s.id);
   const productNames = Object.fromEntries(db.prepare('SELECT id, name FROM products').all().map((p) => [p.id, p.name]));
-  res.render('admin/school', { title: s.name, s, visits, deals, productNames });
+  const emails = db.prepare('SELECT e.*, u.name AS partner FROM school_emails e JOIN users u ON u.id = e.user_id WHERE e.school_id = ? ORDER BY e.id DESC').all(s.id);
+  res.render('admin/school', { title: s.name, s, visits, deals, productNames, emails });
 });
 
 /* ---------------- Deals ---------------- */
@@ -558,6 +560,8 @@ router.post('/kyc/:userId/:action', (req, res) => {
   res.redirect('/admin/kyc');
 });
 
+router.use(require('./documents').admin);
+
 /* ---------------- Training vault ---------------- */
 
 router.get('/training', (req, res) => {
@@ -650,7 +654,28 @@ router.get('/agreements', (req, res) => {
       AND NOT EXISTS (SELECT 1 FROM signatures s WHERE s.user_id = u.id AND s.agreement_id = ?) ORDER BY u.name`).all(current.id);
   }
   const recent = db.prepare('SELECT s.*, u.name, u.vinc_id, a.version FROM signatures s JOIN users u ON u.id = s.user_id JOIN agreements a ON a.id = s.agreement_id ORDER BY s.id DESC LIMIT 30').all();
-  res.render('admin/agreements', { title: 'Agreements', list, current, pending, recent });
+  const AG = require('../agreement');
+  const signer = AG.companySigner();
+  const blanks = current && current.blanks ? (() => { try { return JSON.parse(current.blanks).length; } catch { return 0; } })() : 0;
+  res.render('admin/agreements', { title: 'Agreements', list, current, pending, recent, signer: { name: signer.name, title: signer.title, file: signer.file }, blanks });
+});
+
+// VINC's signatory: whose name and signature go on every countersigned agreement.
+router.post('/agreements/signer', up.withUpload('company', 'signature'), (req, res) => {
+  const AG = require('../agreement');
+  const before = AG.companySigner();
+  const f = req.file;
+  const values = {
+    company_signer_name: U.str(req.body.name, 80).replace(/\s+/g, ' ').trim(),
+    company_signer_title: U.str(req.body.designation, 60).replace(/\s+/g, ' ').trim() || 'HR',
+  };
+  if (f) values.company_signature_file = `company/${f.filename}`;
+  if (req.body.remove_signature === 'on' && !f) values.company_signature_file = '';
+  AG.setSigner(values);
+  if (values.company_signature_file !== undefined && before.file && before.file !== values.company_signature_file) up.remove(before.file);
+  log(req, 'agreement.signer', 'settings', null, `${values.company_signer_name} (${values.company_signer_title})`);
+  ok(req, 'VINC signatory saved. It is used for every agreement signed from now on.');
+  res.redirect('/admin/agreements#signer');
 });
 
 router.post('/agreements', up.withUpload('agreement', 'file'), ah(async (req, res) => {
@@ -665,10 +690,13 @@ router.post('/agreements', up.withUpload('agreement', 'file'), ah(async (req, re
   try { info = await pdf.inspect(f.path); } catch { return fail("That PDF couldn't be read. Export it again and retry."); }
   const buf = fs.readFileSync(f.path);
   const activate = req.body.activate === 'on';
+  // Blanks (runs of underscores) are found once, so each partner's copy can be filled in and countersigned.
+  let blanks = [];
+  try { blanks = await require('../agreement').findBlanks(buf); } catch { blanks = []; }
   const id = db.tx(() => {
     if (activate) db.prepare('UPDATE agreements SET active = 0').run();
-    return db.prepare('INSERT INTO agreements (title, version, file, sha256, size, pages, notes, active, uploaded_by) VALUES (?,?,?,?,?,?,?,?,?)')
-      .run(title, version, `agreements/${f.filename}`, U.sha256(buf), buf.length, info.pages, U.str(req.body.notes, 500) || null, activate ? 1 : 0, req.user.id).lastInsertRowid;
+    return db.prepare('INSERT INTO agreements (title, version, file, sha256, size, pages, notes, active, uploaded_by, blanks) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(title, version, `agreements/${f.filename}`, U.sha256(buf), buf.length, info.pages, U.str(req.body.notes, 500) || null, activate ? 1 : 0, req.user.id, JSON.stringify(blanks)).lastInsertRowid;
   });
   log(req, 'agreement.uploaded', 'agreement', id, version);
   ok(req, activate ? `Version ${version} is now the current agreement. Partners are asked to sign it when they next log in.` : `Version ${version} uploaded. Activate it when you're ready.`);
@@ -871,8 +899,24 @@ router.get('/settings', (req, res) => {
   res.render('admin/settings', {
     title: 'Settings', defs: S.DEFS, values: S.all(),
     admins: db.prepare("SELECT id, name, email, last_login_at FROM users WHERE role = 'admin' ORDER BY name").all(),
+    mail: require('../mail').status(),
+    mailStats: db.prepare("SELECT COUNT(*) total, SUM(status = 'failed') failed, MAX(created_at) last FROM school_emails").get(),
   });
 });
+
+// Check the mailbox settings by sending a test email to the admin.
+router.post('/settings/test-email', ah(async (req, res) => {
+  const mail = require('../mail');
+  const to = U.str(req.body.to, 160) || req.user.email;
+  try {
+    await mail.send({ to, subject: 'Test email from the VINC partner portal', text: `This is a test from ${config.publicUrl || 'the VINC partner portal'}.\n\nIf you can read this, partners can email proposals to schools.` });
+    log(req, 'mail.test', 'user', req.user.id, to);
+    ok(req, `Test email sent to ${to}. Check that inbox, and the Sent folder of ${mail.fromAddress()}.`);
+  } catch (err) {
+    bad(req, `The test email failed: ${err.message}`);
+  }
+  res.redirect('/admin/settings#mail');
+}));
 
 router.post('/settings', (req, res) => {
   for (const [k, [, type]] of Object.entries(S.DEFS)) {

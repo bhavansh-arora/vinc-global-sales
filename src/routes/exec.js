@@ -35,6 +35,7 @@ router.use((req, res, next) => {
     districts: P.districtsOf(u.id),
     balance: P.balance(u.id),
     level: P.levelFor(P.lifetime(u.id)),
+    newDocs: u.status === 'applied' ? 0 : require('./documents').unread(u.id),
     needsSignature: ['active', 'exit_requested'].includes(u.status) && !P.hasSignedCurrent(u.id) && !!P.currentAgreement(),
     followupsDue: db.prepare(`SELECT COUNT(*) c FROM schools s JOIN districts d ON d.id = s.district_id
       JOIN visits v ON v.id = (SELECT id FROM visits WHERE school_id = s.id AND status='ok' ORDER BY visit_date DESC, id DESC LIMIT 1)
@@ -42,6 +43,8 @@ router.use((req, res, next) => {
   };
   next();
 });
+
+router.use(require('./documents').exec);
 
 const myDistrictIds = (uid) => P.districtsOf(uid).map((d) => d.id);
 /** A school this partner may work: their own, or an unassigned one in one of their territories. */
@@ -261,7 +264,12 @@ router.get('/schools/:id', (req, res) => {
   const deals = db.prepare('SELECT d.*, p.name AS product FROM deals d JOIN products p ON p.id = d.product_id WHERE d.school_id = ? ORDER BY d.id DESC').all(s.id);
   const products = db.prepare('SELECT * FROM products WHERE active = 1 ORDER BY sort').all();
   const productNames = Object.fromEntries(db.prepare('SELECT id, name FROM products').all().map((p) => [p.id, p.name]));
-  res.render('exec/school', { title: s.name, s, visits, deals, products, productNames, districts: P.districtsOf(req.user.id), canWork: P.canWork(req.user), errors: {}, mult: res.locals.me.level.level.mult });
+  const emails = db.prepare('SELECT e.*, u.name AS by_name FROM school_emails e JOIN users u ON u.id = e.user_id WHERE e.school_id = ? ORDER BY e.id DESC LIMIT 20').all(s.id)
+    .map((e) => ({ ...e, docs: JSON.parse(e.attachments || '[]') }));
+  res.render('exec/school', {
+    title: s.name, s, visits, deals, products, productNames, districts: P.districtsOf(req.user.id), canWork: P.canWork(req.user), errors: {}, mult: res.locals.me.level.level.mult,
+    emails, sendDocs: DOCS.sendable(), mailReady: mail.configured(), draft: proposalDefaults(req.user, s),
+  });
 });
 
 router.post('/schools/:id', (req, res) => {
@@ -277,6 +285,113 @@ router.post('/schools/:id', (req, res) => {
   req.flash('ok', 'School details saved.');
   res.redirect(`/app/schools/${s.id}`);
 });
+
+/* ---------------- Email a proposal to a school ---------------- */
+
+const DOCS = require('./documents');
+const mail = require('../mail');
+const MAX_EMAILS_PER_DAY = 25;
+const MAX_ATTACH_BYTES = 18 * 1024 * 1024;
+const VALID_EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[a-z]{2,}$/i;
+
+/** The partner's sign-off, as the agreement asks them to describe themselves: "VINC Venture Partner – City". */
+function signOff(u, school) {
+  return [u.name, `VINC Venture Partner – ${school.district_name}`, [u.phone, u.email].filter(Boolean).join(' · ')].join('\n');
+}
+function proposalDefaults(u, s) {
+  const dear = s.contact_name ? `Dear ${s.contact_name},` : 'Dear Sir / Madam,';
+  return {
+    to: s.contact_email || '', toName: s.contact_name || '',
+    subject: `VINC Global proposal for ${s.name}`,
+    body: `${dear}\n\nThank you for your time. As discussed, please find attached VINC Global's proposal for ${s.name}, with details of the programmes we can run with your students.\n\nI would be glad to arrange a demo for your teachers, or to answer any questions.\n\nWarm regards,\n${signOff(u, s)}`,
+  };
+}
+/** The chosen documents, limited to the ones the admin marked as sendable. */
+function chosenDocs(body) {
+  const ids = [].concat(body.docs || []).map((x) => U.int(x, 0)).filter(Boolean);
+  return DOCS.sendable().filter((d) => ids.includes(d.id));
+}
+const isPdf = (d) => /\.pdf$/i.test(d.file || '');
+async function buildPack(u, s, contactName, docs) {
+  const pdfs = docs.filter(isPdf);
+  if (!pdfs.length) return null;
+  return pdf.proposalPack({
+    school: s, contact: { name: contactName || s.contact_name, role: s.contact_role },
+    partner: { ...u, city: s.district_name }, date: U.nowIso(),
+    docs: pdfs.map((d) => ({ title: d.title, path: up.abs(d.file) })),
+  });
+}
+const packName = (s) => `VINC-Global-Proposal-${s.name.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)}.pdf`;
+
+router.post('/schools/:id/proposal-preview', ah(async (req, res) => {
+  const s = mySchool(req.user.id, U.int(req.params.id));
+  if (!s) return res.sendStatus(404);
+  const docs = chosenDocs(req.body);
+  const pack = await buildPack(req.user, s, U.str(req.body.to_name, 80), docs);
+  if (!pack) return res.status(400).render('public/error', { title: 'Nothing to preview', code: 400, message: 'Tick at least one PDF document to build the proposal.' });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', `inline; filename="${packName(s)}"`);
+  res.send(pack.buffer);
+}));
+
+router.post('/schools/:id/email', ah(async (req, res) => {
+  const u = req.user;
+  const s = mySchool(u.id, U.int(req.params.id));
+  if (!s) return res.sendStatus(404);
+  const back = `/app/schools/${s.id}#email`;
+  const fail = (msg) => { req.flash('bad', msg); res.redirect(back); };
+  const can = P.canWork(u);
+  if (!can.ok) return fail(can.reason);
+  if (!mail.configured()) return fail('Email is not set up on the portal yet. Please tell the VINC team.');
+  const to = U.str(req.body.to, 160).toLowerCase();
+  const toName = U.str(req.body.to_name, 80);
+  const subject = U.str(req.body.subject, 180);
+  const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim().slice(0, 8000);
+  if (!VALID_EMAIL.test(to)) return fail("Enter the school's email address.");
+  if (subject.length < 3) return fail('Add a subject.');
+  if (body.length < 20) return fail('Write a short message to go with the proposal.');
+  const today = db.prepare("SELECT COUNT(*) c FROM school_emails WHERE user_id = ? AND status = 'sent' AND created_at >= ?").get(u.id, `${U.today()}T00:00:00Z`).c;
+  if (today >= MAX_EMAILS_PER_DAY) return fail(`You can send up to ${MAX_EMAILS_PER_DAY} emails a day from the portal. Try again tomorrow.`);
+  const docs = chosenDocs(req.body);
+  if (!docs.length && req.body.no_attachment !== 'on') return fail('Tick the documents to attach, or tick “Send without attachments”.');
+
+  const pack = await buildPack(u, s, toName, docs);
+  const attachments = [];
+  if (pack) attachments.push({ filename: packName(s), content: pack.buffer, contentType: 'application/pdf' });
+  for (const d of docs.filter((x) => !isPdf(x))) attachments.push({ filename: d.file_name || `${d.title}${require('path').extname(d.file)}`, path: up.abs(d.file) });
+  const bytes = (pack ? pack.buffer.length : 0) + docs.filter((x) => !isPdf(x)).reduce((n, d) => n + (d.size || 0), 0);
+  if (bytes > MAX_ATTACH_BYTES) return fail('Those attachments are too large for one email (over 18 MB). Pick fewer documents.');
+
+  const footer = `—\nSent by ${u.name}, a VINC Venture Partner, through the VINC partner portal. Reply to this email to reach ${u.name.split(' ')[0]} directly.\nVINC Global · VINC Deeptech Pvt. Ltd. · info@vinc-global.com · vinc-global.com\nVINC partners never collect payments: all payments go only to VINC Deeptech Pvt. Ltd.'s official accounts.`;
+  const text = `${body}\n\n${footer}`;
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const paras = (t) => t.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#2B1A10;max-width:640px">${paras(body)}`
+    + `<div style="margin-top:22px;padding-top:12px;border-top:1px solid #E3D6C2;font-size:12px;color:#7A6552">${paras(footer.replace(/^—\n/, ''))}</div></div>`;
+  const copyMe = req.body.copy_me === 'on';
+  const record = (status, extra = {}) => {
+    let file = null;
+    if (pack && status === 'sent') { file = `proposals/${U.token(18)}.pdf`; fs.writeFileSync(up.abs(file), pack.buffer); }
+    return db.prepare(`INSERT INTO school_emails (user_id, school_id, to_email, to_name, subject, body, attachments, proposal_file, status, error, message_id)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(u.id, s.id, to, toName || null, subject, body, JSON.stringify(docs.map((d) => ({ id: d.id, title: d.title }))),
+      file, status, extra.error || null, extra.messageId || null).lastInsertRowid;
+  };
+  let result;
+  try {
+    result = await mail.send({ to, toName, cc: copyMe ? u.email : null, replyTo: { name: u.name, address: u.email }, fromName: `${u.name} via VINC Global`, subject, text, html, attachments });
+  } catch (err) {
+    console.error('[mail] send failed:', err.message);
+    record('failed', { error: String(err.message).slice(0, 300) });
+    return fail(err.userFacing ? err.message : "The email couldn't be sent just now. Please try again in a few minutes; if it keeps failing, tell the VINC team.");
+  }
+  const id = record('sent', { messageId: result.messageId });
+  if (['lead', 'contacted', 'demo'].includes(s.stage)) db.prepare("UPDATE schools SET stage = 'proposal', updated_at = ? WHERE id = ?").run(U.nowIso(), s.id);
+  if (s.contact_email == null || s.contact_email === '') db.prepare('UPDATE schools SET contact_email = ? WHERE id = ?').run(to, s.id);
+  U.audit(db, u.id, 'school.emailed', 'school', s.id, `${to} · ${docs.length} document(s) · email ${id}`, req.ip);
+  req.flash('ok', `Email sent to ${to}${pack ? `, with a ${pack.pages}-page proposal` : ''}.${pack && pack.skipped.length ? ` Skipped (not readable as PDF): ${pack.skipped.join(', ')}.` : ''} Log the proposal as a visit to earn its points.`);
+  res.redirect(back);
+}));
 
 router.post('/schools/:id/deals', up.withUpload('deal', 'proof'), (req, res) => {
   const can = P.canWork(req.user);
@@ -386,12 +501,36 @@ router.get('/certificate', (req, res) => {
 
 /* ---------------- Agreement ---------------- */
 
-router.get('/agreement', (req, res) => {
+const AG = require('../agreement');
+
+/** What the signing form shows: the details the agreement asks for, prefilled from the account and KYC. */
+async function signForm(u, a, body) {
+  const blanks = await AG.blanksOf(a);
+  const asks = AG.asks(blanks);
+  const pan = AG.panOnFile(u.id);
+  const seat = P.districtsOf(u.id).map((d) => d.name).join(', ');
+  const v = body || {};
+  return {
+    blanks: blanks.length,
+    asks: { address: asks.has('address'), pan: asks.has('pan'), dob: asks.has('dob'), place: asks.has('place') },
+    panOnFile: pan ? `${pan.slice(0, 2)}XXXXX${pan.slice(-3)}` : '',
+    values: {
+      address: v.address !== undefined ? v.address : (u.address || ''),
+      dob: v.dob !== undefined ? v.dob : (u.dob || ''),
+      pan: v.pan || '',
+      place: v.place !== undefined ? v.place : (seat.split(',')[0] || u.city || ''),
+    },
+    seat,
+  };
+}
+
+router.get('/agreement', ah(async (req, res) => {
   const a = P.currentAgreement();
   const sig = a ? P.signatureFor(req.user.id, a.id) : null;
   const history = db.prepare('SELECT s.*, a.title, a.version FROM signatures s JOIN agreements a ON a.id = s.agreement_id WHERE s.user_id = ? ORDER BY s.id DESC').all(req.user.id);
-  res.render('exec/agreement', { title: 'Partner agreement', a, sig, history, error: null });
-});
+  const form = a && !sig ? await signForm(req.user, a) : null;
+  res.render('exec/agreement', { title: 'Partner agreement', a, sig, history, error: null, form });
+}));
 
 router.post('/agreement/sign', ah(async (req, res) => {
   const u = req.user;
@@ -399,14 +538,30 @@ router.post('/agreement/sign', ah(async (req, res) => {
   const a = P.currentAgreement();
   if (!a) { req.flash('bad', 'There is no agreement to sign yet.'); return res.redirect('/app/agreement'); }
   if (P.signatureFor(u.id, a.id)) { req.flash('info', 'You have already signed this version.'); return res.redirect('/app/agreement'); }
+  const form = await signForm(u, a, req.body);
   const typed = U.str(req.body.typed_name, 80).replace(/\s+/g, ' ');
   const dataUrl = String(req.body.signature || '');
   const fail = (error) => {
     res.status(400);
-    res.render('exec/agreement', { title: 'Partner agreement', a, sig: null, history: [], error });
+    res.render('exec/agreement', { title: 'Partner agreement', a, sig: null, history: [], error, form });
   };
-  if (req.body.agree !== 'on') return fail('Tick the box to confirm you have read and agree to the agreement.');
   if (typed.toLowerCase() !== u.name.trim().replace(/\s+/g, ' ').toLowerCase()) return fail(`Type your full name exactly as it appears on your account: ${u.name}`);
+
+  // The details the agreement's blanks ask for.
+  const address = U.str(req.body.address, 200).replace(/\s+/g, ' ').trim();
+  const dob = String(req.body.dob || '').trim();
+  const place = U.str(req.body.place, 60).replace(/\s+/g, ' ').trim();
+  let pan = form.panOnFile ? AG.panOnFile(u.id) : String(req.body.pan || '').toUpperCase().replace(/\s+/g, '');
+  if (form.asks.address && address.length < 10) return fail('Enter your full postal address, with the PIN code.');
+  if (form.asks.dob) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(Date.parse(dob))) return fail('Enter your date of birth.');
+    const adult = new Date(dob); adult.setFullYear(adult.getFullYear() + 18);
+    if (adult > new Date()) return fail('You must be 18 or older to sign the agreement.');
+    if (new Date(dob).getFullYear() < 1930) return fail('Check your date of birth.');
+  }
+  if (form.asks.pan && !AG.PAN_RE.test(pan)) return fail('Enter your PAN: 10 characters, like ABCDE1234F.');
+  if (form.asks.place && place.length < 2) return fail('Enter the place where you are signing (your city).');
+  if (req.body.agree !== 'on') return fail('Tick the box to confirm you have read and agree to the agreement.');
   const m = dataUrl.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
   const png = m ? Buffer.from(m[1], 'base64') : null;
   if (!png || png.length < 800 || png.length > 400 * 1024 || png.readUInt32BE(0) !== 0x89504e47) return fail('Please draw your signature in the box.');
@@ -415,19 +570,46 @@ router.post('/agreement/sign', ah(async (req, res) => {
   const docSha = U.sha256(fs.readFileSync(docPath));
   if (docSha !== a.sha256) return fail('This agreement file changed after upload. Please contact the admin.');
   const signedAt = U.nowIso();
+  const blanks = await AG.blanksOf(a);
+  const company = blanks.length ? AG.companySigner() : null;
+  const year = new Date(signedAt).getFullYear();
+  const agreementNo = blanks.length ? AG.nextAgreementNo() : null;
+  const values = AG.fillValues(u, { name: u.name, address, pan, dob, place }, { agreementNo, signedAt, citySeat: form.seat });
   const sigRel = `signatures/${U.token(18)}.png`;
   fs.writeFileSync(up.abs(sigRel), png);
   const signedPdf = await pdf.signAgreement({
     originalPath: docPath, signaturePng: png, agreement: a, signedAt, ip: req.ip, userAgent: req.get('user-agent'), docSha,
-    signer: { ...u, typedName: typed, districts: P.districtsOf(u.id).map((d) => d.name).join(', ') },
+    signer: { ...u, typedName: typed, districts: form.seat },
+    blanks, values, company, agreementNo: agreementNo ? `VP/${year}/${agreementNo}` : null,
   });
   const signedRel = `signed/${U.token(18)}.pdf`;
   fs.writeFileSync(up.abs(signedRel), signedPdf);
-  db.prepare('INSERT INTO signatures (user_id, agreement_id, typed_name, sig_file, signed_file, ip, user_agent, doc_sha256, signed_sha256, signed_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(u.id, a.id, typed, sigRel, signedRel, req.ip, U.str(req.get('user-agent'), 300), docSha, U.sha256(signedPdf), signedAt);
-  U.audit(db, u.id, 'agreement.signed', 'agreement', a.id, `v${a.version}`, req.ip);
-  req.flash('ok', 'Agreement signed. Your signed copy is ready to download.');
+  const stored = { ...values, pan: pan ? `${pan.slice(0, 2)}XXXXX${pan.slice(-3)}` : '' };
+  db.tx(() => {
+    db.prepare(`INSERT INTO signatures (user_id, agreement_id, typed_name, sig_file, signed_file, ip, user_agent, doc_sha256, signed_sha256, signed_at,
+      agreement_no, fields, countersigned_at, countersigned_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(u.id, a.id, typed, sigRel, signedRel, req.ip, U.str(req.get('user-agent'), 300), docSha, U.sha256(signedPdf), signedAt,
+        agreementNo ? `VP/${year}/${agreementNo}` : null, JSON.stringify(stored), company ? signedAt : null,
+        company ? ([company.name, company.title].filter(Boolean).join(', ') || company.company) : null);
+    const sets = [];
+    const args = [];
+    if (address) { sets.push('address = ?'); args.push(address); }
+    if (dob) { sets.push('dob = ?'); args.push(dob); }
+    if (sets.length) db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...args, u.id);
+  });
+  U.audit(db, u.id, 'agreement.signed', 'agreement', a.id, `v${a.version}${agreementNo ? ` VP/${year}/${agreementNo}` : ''}`, req.ip);
+  req.flash('ok', company ? 'Agreement signed and countersigned by VINC. Your copy is ready to download.' : 'Agreement signed. Your signed copy is ready to download.');
   if (P.maybeActivate(u.id)) req.flash('ok', 'Your account is active. Log your first school visit and start earning!');
+  // Email the signed copy too, best effort: the download is always there.
+  const mail = require('../mail');
+  if (mail.configured()) {
+    mail.send({
+      to: u.email,
+      subject: `Your signed ${a.title}${agreementNo ? ` (VP/${year}/${agreementNo})` : ''}`,
+      text: `Dear ${u.name},\n\nThank you for signing the ${a.title}. ${company ? 'VINC has countersigned it, and the' : 'The'} signed copy is attached. You can download it again any time from the partner portal, under Agreement.\n\nWarm regards,\nVINC Global`,
+      attachments: [{ filename: `VINC-${a.title.replace(/[^\w]+/g, '-')}-signed.pdf`, content: signedPdf }],
+    }).catch((err) => console.error('[agreement] could not email the signed copy:', err.message));
+  }
   res.redirect('/app/agreement');
 }));
 

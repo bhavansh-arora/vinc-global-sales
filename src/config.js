@@ -21,7 +21,7 @@ const root = path.resolve(__dirname, '..');
 
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(root, 'data'));
 const uploadDir = path.join(dataDir, 'uploads');
-for (const d of [dataDir, uploadDir, ...['agreements', 'vault', 'kyc', 'signatures', 'signed', 'deals'].map((s) => path.join(uploadDir, s))]) {
+for (const d of [dataDir, uploadDir, ...['agreements', 'vault', 'kyc', 'signatures', 'signed', 'deals', 'proposals', 'company'].map((s) => path.join(uploadDir, s))]) {
   fs.mkdirSync(d, { recursive: true });
 }
 

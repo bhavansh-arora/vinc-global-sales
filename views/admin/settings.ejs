@@ -27,6 +27,24 @@
         <button class="btn btn-soft btn-sm" type="submit">Add admin</button>
       </form>
     </div>
+    <div class="card" id="mail">
+      <h3>Email to schools</h3>
+      <% if (mail.dryRun) { %>
+      <p class="small"><span class="chip warn">Test mode</span> Emails are built but not sent (MAIL_TRANSPORT=json).</p>
+      <% } else if (mail.configured) { %>
+      <p class="small"><span class="chip ok">Set up</span> Partners send from <b><%= mail.user %></b> through <%= mail.host %>:<%= mail.port %><%= mail.imap ? `, with a copy filed in Sent (${mail.imap})` : '' %>.</p>
+      <% } else { %>
+      <p class="small"><span class="chip bad">Not set up</span> Partners can't email schools yet. On the server, run <code>sudo bash deploy/mail.sh</code> and type the mailbox password when asked.</p>
+      <% } %>
+      <p class="muted small"><%= U.num(mailStats.total || 0) %> email<%= mailStats.total === 1 ? '' : 's' %> sent from the portal<%= mailStats.failed ? `, ${mailStats.failed} failed` : '' %><%= mailStats.last ? ` · last ${U.timeAgo(mailStats.last)}` : '' %>.</p>
+      <% if (mail.configured) { %>
+      <form method="post" action="/admin/settings/test-email" class="btn-row">
+        <%- csrfField() %>
+        <input class="input" type="email" name="to" value="<%= user.email %>" aria-label="Send the test to" style="flex:1;min-width:180px">
+        <button class="btn btn-soft btn-sm" type="submit">Send a test email</button>
+      </form>
+      <% } %>
+    </div>
     <form class="card" id="password" method="post" action="/admin/password">
       <%- csrfField() %>
       <h3>Your password</h3>

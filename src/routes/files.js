@@ -24,6 +24,15 @@ router.get('/vault/:id', (req, res) => {
   up.send(res, m.file, m.file_name || slug(m.title));
 });
 
+// Document vault: partners past the application (not blocked), and admins. Drafts only for admins.
+router.get('/doc/:id', (req, res) => {
+  if (!isAdmin(req) && ['applied', 'rejected', 'suspended', 'exited'].includes(req.user.status)) return deny(res);
+  const d = db.prepare('SELECT * FROM documents WHERE id = ?').get(req.params.id);
+  if (!d || !d.file || (!d.active && !isAdmin(req))) return deny(res);
+  if (!isAdmin(req)) require('./documents').recordView(req.user.id, d.id);
+  up.send(res, d.file, d.file_name || slug(d.title));
+});
+
 // The agreement to sign: approved partners and admins.
 router.get('/agreement/:id', (req, res) => {
   if (!isAdmin(req) && ['applied', 'rejected'].includes(req.user.status)) return deny(res);
@@ -40,10 +49,25 @@ router.get('/signed/:id', (req, res) => {
   up.send(res, s.signed_file, `${slug(s.title)}-v${s.version}-signed-${s.vinc_id}.pdf`);
 });
 
+// VINC's countersignature image: admins only.
+router.get('/company-signature', (req, res) => {
+  if (!isAdmin(req)) return deny(res);
+  const f = require('../agreement').companySigner().file;
+  if (!f) return deny(res);
+  up.send(res, f, 'vinc-signature' + (/\.jpe?g$/i.test(f) ? '.jpg' : '.png'));
+});
+
 router.get('/signature/:id', (req, res) => {
   const s = db.prepare('SELECT * FROM signatures WHERE id = ?').get(req.params.id);
   if (!s || (!isAdmin(req) && s.user_id !== req.user.id)) return deny(res);
   up.send(res, s.sig_file, 'signature.png');
+});
+
+// A proposal PDF emailed to a school: the partner who sent it and admins.
+router.get('/proposal/:id', (req, res) => {
+  const e = db.prepare('SELECT * FROM school_emails WHERE id = ?').get(req.params.id);
+  if (!e || !e.proposal_file || (!isAdmin(req) && e.user_id !== req.user.id)) return deny(res);
+  up.send(res, e.proposal_file, `proposal-${e.id}.pdf`);
 });
 
 // KYC documents: the owner and admins.

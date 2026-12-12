@@ -1,0 +1,30 @@
+<%- include('../partials/app-start', { title, subtitle: 'Brochures, proposals and guides from the VINC team' }) %>
+<section class="hello">
+  <div class="hello-row">
+    <div>
+      <p class="label">Document vault</p>
+      <h2><%= !total ? 'Nothing here yet' : unread ? `${unread} new document${unread === 1 ? '' : 's'} to read` : "You've opened everything" %></h2>
+      <p><%= total ? 'Read these before you meet schools. Documents marked “Can email to schools” can be sent from a school’s page as part of a proposal.' : 'The VINC team will publish brochures, proposals and guides here.' %></p>
+    </div>
+    <% if (total) { %><div class="hello-side"><label class="search doc-search"><%- icon('search') %><input class="input" type="search" placeholder="Search documents" aria-label="Search documents" data-doc-search></label></div><% } %>
+  </div>
+</section>
+<% groups.forEach(function (g) { %>
+<section class="doc-group" data-doc-group>
+  <h2 class="doc-group-title"><%= g.name %></h2>
+  <div class="grid grid-3">
+    <% g.docs.forEach(function (d) { const k = kindOf(d); %>
+    <a class="card doc-card<%= d.first_at ? '' : ' unread' %>" href="/app/documents/<%= d.id %>/open" target="_blank" rel="noopener" data-doc="<%= [d.title, d.category || '', d.description || ''].join(' ').toLowerCase() %>">
+      <div class="mc-top"><span class="mc-ic"><%- icon(k === 'video' ? 'play' : k === 'link' ? 'link' : 'file') %></span>
+        <span class="chip <%= d.first_at ? '' : 'warn' %>"><%= d.first_at ? `Opened ${U.fmtDateShort(d.last_at)}` : 'New' %></span></div>
+      <p class="label"><%= k %><%= d.size ? ` · ${sizeLabel(d.size)}` : '' %></p>
+      <h3><%= d.title %></h3>
+      <% if (d.description) { %><p class="muted small"><%= d.description %></p><% } %>
+      <% if (d.sendable) { %><p class="small doc-send"><%- icon('mail') %>Can email to schools</p><% } %>
+    </a>
+    <% }) %>
+  </div>
+</section>
+<% }) %>
+<p class="muted small" data-doc-empty hidden>No document matches that search.</p>
+<%- include('../partials/app-end') %>
